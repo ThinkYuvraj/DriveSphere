@@ -68,6 +68,7 @@ function DriveSphereWorkspace() {
   const [disconnecting, setDisconnecting] = useState(false);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const pushToast = (type: 'success' | 'error', text: string) => {
     setToast({ id: Date.now(), type, text });
@@ -179,6 +180,7 @@ function DriveSphereWorkspace() {
 
   const handlePrimarySignIn = async () => {
     setSigningIn(true);
+    setAuthError(null);
     try {
       const { accessToken } = await signInPrimaryWithGoogle();
       if (accessToken) {
@@ -193,7 +195,17 @@ function DriveSphereWorkspace() {
         await invalidateWorkspaceData();
       }
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Google Sign-In failed');
+      const raw = err instanceof Error ? err.message : 'Google Sign-In failed';
+      let friendly = raw;
+      if (raw.includes('auth/unauthorized-domain')) {
+        friendly = `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.`;
+      } else if (raw.includes('auth/popup-blocked')) {
+        friendly = 'Sign-in popup was blocked by your browser. Please allow popups for this site and tap Sign in again.';
+      } else if (raw.includes('auth/popup-closed-by-user')) {
+        friendly = 'Sign-in popup was closed before completing authentication.';
+      }
+      setAuthError(friendly);
+      pushToast('error', friendly);
     } finally {
       setSigningIn(false);
     }
@@ -420,11 +432,20 @@ function DriveSphereWorkspace() {
                       />
                     </svg>
                   </div>
-                  <span className="gsi-material-button-contents">
+              <span className="gsi-material-button-contents">
                     {signingIn ? 'Signing in...' : 'Sign in with Google'}
                   </span>
                 </div>
               </button>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 leading-relaxed"
+                >
+                  {authError}
+                </div>
+              )}
 
               <div className="pt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
                 <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0" />

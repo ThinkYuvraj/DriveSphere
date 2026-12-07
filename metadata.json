@@ -1,0 +1,6 @@
+{
+  "name": "DriveSphere",
+  "description": "Unified multi-account Google Drive management platform with aggregate storage analytics, cross-account file search, smart upload allocation, permission management, and incremental synchronization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

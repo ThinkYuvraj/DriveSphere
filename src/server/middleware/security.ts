@@ -15,6 +15,21 @@ function parseAllowedOrigins(): string[] {
   return origins;
 }
 
+export function isSameRequestOrigin(origin: string | undefined, req: Request): boolean {
+  if (!origin) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const forwardedHost = req.headers['x-forwarded-host'];
+    const rawHost =
+      (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) || req.headers.host;
+    if (!rawHost) return false;
+    const requestHost = rawHost.split(',')[0].trim().toLowerCase();
+    return parsedOrigin.host.toLowerCase() === requestHost;
+  } catch {
+    return false;
+  }
+}
+
 export function isOriginAllowed(origin: string | undefined): boolean {
   if (!origin) return true;
   const normalized = origin.replace(/\/+$/, '');
@@ -25,7 +40,10 @@ export function isOriginAllowed(origin: string | undefined): boolean {
     if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
       return true;
     }
-    if (parsed.hostname.endsWith('.run.app') && parsed.protocol === 'https:') {
+    if (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname.endsWith('.run.app') || parsed.hostname.endsWith('.ai.studio'))
+    ) {
       return true;
     }
   } catch {
@@ -41,17 +59,16 @@ export const securityHeaders = helmet({
   frameguard: false,
 });
 
-export const corsMiddleware = cors({
-  origin: (origin, callback) => {
-    if (isOriginAllowed(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Origin not allowed by CORS policy'));
-    }
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+export const corsMiddleware = cors((req, callback) => {
+  const origin = req.headers.origin;
+  const allowed =
+    !origin || isSameRequestOrigin(origin, req as Request) || isOriginAllowed(origin);
+  callback(null, {
+    origin: allowed,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  });
 });
 
 export const csrfOriginGuard = (req: Request, res: Response, next: NextFunction): void => {
@@ -60,7 +77,7 @@ export const csrfOriginGuard = (req: Request, res: Response, next: NextFunction)
     return;
   }
   const origin = req.headers.origin;
-  if (origin && !isOriginAllowed(origin)) {
+  if (origin && !isSameRequestOrigin(origin, req) && !isOriginAllowed(origin)) {
     res.status(403).json({ error: 'Blocked cross-origin mutation request' });
     return;
   }

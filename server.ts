@@ -33,10 +33,10 @@ export function createApp() {
   app.set('trust proxy', 1);
 
   app.use(securityHeaders);
-  app.use(corsMiddleware);
+  app.use('/api', corsMiddleware);
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
-  app.use(csrfOriginGuard);
+  app.use('/api', csrfOriginGuard);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'drivesphere', timestamp: new Date().toISOString() });
@@ -154,6 +154,9 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
+    app.use('/assets', (_req, res) => {
+      res.status(404).end();
+    });
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

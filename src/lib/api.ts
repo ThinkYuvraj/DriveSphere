@@ -186,10 +186,13 @@ export const api = {
     label?: string;
     colorTag?: string;
   }) =>
-    apiRequest<{ account: ConnectedAccount; sync: unknown }>('/api/accounts/connect', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    apiRequest<{ account: ConnectedAccount; sync: unknown; syncWarning?: string | null }>(
+      '/api/accounts/connect',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 
   updateAccount: (accountId: number, payload: { label?: string | null; colorTag?: string }) =>
     apiRequest<{ account: ConnectedAccount }>(`/api/accounts/${accountId}`, {

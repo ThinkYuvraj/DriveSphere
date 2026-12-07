@@ -118,8 +118,9 @@ test('DriveClient categorizes MIME types and Google Workspace export targets acc
   assert.equal(docExport?.ext, '.pdf');
 });
 
-test('Security CORS origin validation permits local and run.app HTTPS origins and blocks untrusted origins', () => {
+test('Security CORS origin validation permits local, run.app, and ai.studio HTTPS origins and blocks untrusted origins', () => {
   assert.equal(isOriginAllowed('http://localhost:3000'), true);
   assert.equal(isOriginAllowed('https://drivesphere-app.asia-east1.run.app'), true);
+  assert.equal(isOriginAllowed('https://drivesphereyuvraj.ai.studio'), true);
   assert.equal(isOriginAllowed('https://evil-attacker.example.com'), false);
 });

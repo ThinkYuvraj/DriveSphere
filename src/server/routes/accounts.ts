@@ -187,11 +187,22 @@ router.post('/connect', validateBody(connectAccountSchema), async (req: AuthRequ
       ipAddress: req.ip,
     });
 
-    const syncResult = await syncAccountDrive(userId, account.id, false);
+    let syncResult: Awaited<ReturnType<typeof syncAccountDrive>> | null = null;
+    let syncWarning: string | null = null;
+    try {
+      syncResult = await syncAccountDrive(userId, account.id, false);
+    } catch (syncErr) {
+      console.error('Initial account sync warning:', syncErr);
+      syncWarning =
+        syncErr instanceof Error
+          ? syncErr.message
+          : 'Initial file index partially completed. Click Sync to retry.';
+    }
 
     res.status(201).json({
       account,
       sync: syncResult,
+      syncWarning,
     });
   } catch (error) {
     if (error instanceof DriveApiError) {

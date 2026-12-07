@@ -182,9 +182,13 @@ function DriveSphereWorkspace() {
     try {
       const { accessToken } = await signInPrimaryWithGoogle();
       if (accessToken) {
-        await api.connectAccount({ accessToken });
+        const res = await api.connectAccount({ accessToken });
         await invalidateWorkspaceData();
-        pushToast('success', 'Signed in and connected your primary Google Drive.');
+        if (res.syncWarning) {
+          pushToast('error', `Account connected, sync paused: ${res.syncWarning}`);
+        } else {
+          pushToast('success', 'Signed in and connected your primary Google Drive.');
+        }
       } else {
         await invalidateWorkspaceData();
       }
@@ -199,12 +203,16 @@ function DriveSphereWorkspace() {
     setConnectingAccount(true);
     try {
       const { accessToken, email } = await connectAdditionalGoogleAccount(loginHint);
-      await api.connectAccount({ accessToken });
+      const res = await api.connectAccount({ accessToken });
       await invalidateWorkspaceData();
-      pushToast(
-        'success',
-        email ? `Connected ${email} and synced Google Drive.` : 'Google account connected.'
-      );
+      if (res.syncWarning) {
+        pushToast('error', `Connected ${email || 'account'}, sync paused: ${res.syncWarning}`);
+      } else {
+        pushToast(
+          'success',
+          email ? `Connected ${email} and synced Google Drive.` : 'Google account connected.'
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to connect account';
       if (!message.includes('popup-closed-by-user')) {

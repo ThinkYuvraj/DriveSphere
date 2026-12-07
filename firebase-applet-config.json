@@ -3,6 +3,7 @@
   "appId": "1:376041942655:web:ccbe0f3a12e1fd1f76994a",
   "apiKey": "AIzaSyASTPvUZiHicjHG_MpmcgCc2ZX09RhIgaM",
   "authDomain": "ferrous-quota-gc9s2.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-drivesphere-3da04ef3-d939-4ee8-af8a-e5cbfffef7b0",
   "storageBucket": "ferrous-quota-gc9s2.firebasestorage.app",
   "messagingSenderId": "376041942655",
   "measurementId": "",

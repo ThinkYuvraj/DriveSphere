@@ -1,0 +1,172 @@
+import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { z } from 'zod';
+import { connectMongo } from './db/index.ts';
+import { UserModel } from './db/schema.ts';
+import { requireAuth, type AuthRequest } from './middleware/auth.ts';
+import {
+  apiRateLimiter,
+  corsMiddleware,
+  csrfOriginGuard,
+  securityHeaders,
+} from './middleware/security.ts';
+import { validateBody } from './middleware/validate.ts';
+import { hashPassword, verifyPassword } from './services/crypto.ts';
+import { logActivity } from './services/auditLogger.ts';
+import authRouter from './routes/auth.ts';
+import accountsRouter from './routes/accounts.ts';
+import filesRouter from './routes/files.ts';
+import permissionsRouter from './routes/permissions.ts';
+import syncRouter from './routes/sync.ts';
+import analyticsRouter from './routes/analytics.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.use(securityHeaders);
+  app.use('/api', corsMiddleware);
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true }));
+  app.use('/api', csrfOriginGuard);
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'drivesphere', timestamp: new Date().toISOString() });
+  });
+
+  app.use('/api', apiRateLimiter);
+
+  app.use('/api/auth', authRouter);
+
+  app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const userId = req.dbUser!.id;
+      const u = await UserModel.findOne({ id: userId })
+        .select('id uid email displayName avatarUrl role passwordHash createdAt')
+        .lean();
+
+      if (!u) {
+        res.status(404).json({ error: 'User not found' });
+        return;
+      }
+
+      res.json({
+        user: {
+          id: u.id,
+          uid: u.uid,
+          email: u.email,
+          displayName: u.displayName,
+          avatarUrl: u.avatarUrl,
+          role: u.role,
+          hasPasscode: Boolean(u.passwordHash),
+          createdAt: u.createdAt,
+        },
+      });
+    } catch (error) {
+      console.error('Get /api/me error:', error);
+      res.status(500).json({ error: 'Failed to load profile' });
+    }
+  });
+
+  const passcodeSchema = z.object({
+    passcode: z.string().min(6, 'Passcode must be at least 6 characters').max(64),
+    currentPasscode: z.string().optional(),
+  });
+
+  app.post(
+    '/api/security/passcode',
+    requireAuth,
+    validateBody(passcodeSchema),
+    async (req: AuthRequest, res) => {
+      try {
+        const userId = req.dbUser!.id;
+        const { passcode, currentPasscode } = req.body as z.infer<typeof passcodeSchema>;
+        const existing = await UserModel.findOne({ id: userId }).select('passwordHash').lean();
+
+        const existingHash = existing?.passwordHash;
+        if (existingHash && (!currentPasscode || !verifyPassword(currentPasscode, existingHash))) {
+          res.status(403).json({ error: 'Current passcode is incorrect' });
+          return;
+        }
+
+        const newHash = hashPassword(passcode);
+        await UserModel.updateOne({ id: userId }, { $set: { passwordHash: newHash } });
+
+        await logActivity({
+          userId,
+          action: 'security.passcode_updated',
+          targetType: 'security',
+          targetName: req.dbUser!.email,
+          ipAddress: req.ip,
+        });
+
+        res.json({ updated: true });
+      } catch (error) {
+        console.error('Passcode update error:', error);
+        res.status(500).json({ error: 'Failed to update workspace passcode' });
+      }
+    }
+  );
+
+  app.use('/api/accounts', requireAuth, accountsRouter);
+  app.use('/api/files', requireAuth, filesRouter);
+  app.use('/api/files', requireAuth, permissionsRouter);
+  app.use('/api/sync', requireAuth, syncRouter);
+  app.use('/api/analytics', requireAuth, analyticsRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+  const port = Number(process.env.PORT) || 3000;
+
+  if (process.env.NODE_ENV === 'production') {
+    const distDir = path.resolve(__dirname, '../../client/dist');
+    if (fs.existsSync(distDir)) {
+      app.use(
+        express.static(distDir, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-store');
+            }
+          },
+        })
+      );
+      app.use('/assets', (_req, res) => {
+        res.status(404).end();
+      });
+      app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
+
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`DriveSphere API server listening on port ${port}`);
+  });
+
+  connectMongo()
+    .then(() => console.log('Connected to MongoDB'))
+    .catch((err) => {
+      console.error(
+        'Initial MongoDB connection failed (check Atlas IP whitelist in Network Access):',
+        err instanceof Error ? err.message : err
+      );
+    });
+}
+
+if (process.env.VITEST !== 'true' && !process.argv.some((arg) => arg.includes('--test'))) {
+  startServer();
+}

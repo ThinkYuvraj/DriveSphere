@@ -1,12 +1,10 @@
 {
-  "projectId": "ferrous-quota-gc9s2",
-  "appId": "1:376041942655:web:ccbe0f3a12e1fd1f76994a",
-  "apiKey": "AIzaSyASTPvUZiHicjHG_MpmcgCc2ZX09RhIgaM",
-  "authDomain": "ferrous-quota-gc9s2.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-drivesphere-3da04ef3-d939-4ee8-af8a-e5cbfffef7b0",
-  "storageBucket": "ferrous-quota-gc9s2.firebasestorage.app",
-  "messagingSenderId": "376041942655",
-  "measurementId": "",
-  "oAuthClientId": "376041942655-rd86e7utc1cupnt071vemliali0vnq8h.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "drivesphere-74501",
+  "appId": "1:296360060902:web:1cf678652e7320a2991827",
+  "apiKey": "AIzaSyALceoKfwPu9hUPP7jJMXJgjIoBOwn14jk",
+  "authDomain": "drivesphere-74501.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "drivesphere-74501.firebasestorage.app",
+  "messagingSenderId": "296360060902",
+  "measurementId": "G-L2TJM9CELT"
 }

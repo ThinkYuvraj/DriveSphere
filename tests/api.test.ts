@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { encryptToken, decryptToken, hashPassword, verifyPassword } from '../src/server/services/crypto.ts';
+import { encryptToken, decryptToken, hashPassword, verifyPassword } from '../server/src/services/crypto.ts';
 import {
   computeAccountQuotaMetrics,
   recommendUploadDestination,
-} from '../src/server/services/storageRouter.ts';
-import { categorizeMimeType, getWorkspaceExportMime } from '../src/server/services/driveClient.ts';
-import { isOriginAllowed } from '../src/server/middleware/security.ts';
+} from '../server/src/services/storageRouter.ts';
+import { categorizeMimeType, getWorkspaceExportMime } from '../server/src/services/driveClient.ts';
+import { isOriginAllowed } from '../server/src/middleware/security.ts';
 
 test('CryptoService encrypts and decrypts OAuth tokens using AES-256-GCM', () => {
   const secret = 'ya29.a0AfH6SMC_real_sample_token_value_12345';

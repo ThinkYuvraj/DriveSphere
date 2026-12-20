@@ -1,40 +1,33 @@
 services:
-  postgres:
-    image: postgres:16-alpine
+  backend:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${SQL_DB_NAME:-drivesphere}
-      POSTGRES_USER: ${SQL_USER:-drivesphere_app}
-      POSTGRES_PASSWORD: ${SQL_PASSWORD:-change_me_app_password}
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${SQL_USER:-drivesphere_app} -d ${SQL_DB_NAME:-drivesphere}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  app:
-    build: .
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: production
       PORT: 3000
-      SQL_HOST: postgres
-      SQL_DB_NAME: ${SQL_DB_NAME:-drivesphere}
-      SQL_USER: ${SQL_USER:-drivesphere_app}
-      SQL_PASSWORD: ${SQL_PASSWORD:-change_me_app_password}
-      SQL_ADMIN_USER: ${SQL_ADMIN_USER:-drivesphere_app}
-      SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:-change_me_app_password}
+      MONGODB_URI: ${MONGODB_URI}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
-      APP_URL: ${APP_URL:-http://localhost:3000}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
-volumes:
-  pgdata:
+  frontend:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"

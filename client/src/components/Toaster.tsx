@@ -18,7 +18,7 @@ export const Toaster: React.FC<ToasterProps> = ({ toasts, onDismiss }) => {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-0 lg:right-5 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none px-4 sm:px-0"
+      className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] lg:bottom-5 right-0 lg:right-5 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none px-4 sm:px-0"
     >
       <AnimatePresence initial={false}>
         {toasts.map((toast) => {
@@ -51,7 +51,9 @@ export const Toaster: React.FC<ToasterProps> = ({ toasts, onDismiss }) => {
                 )}
               </span>
 
-              <span className="flex-1 text-[13px] font-medium leading-snug">{toast.text}</span>
+              <span className="flex-1 min-w-0 break-words text-[13px] font-medium leading-snug">
+                {toast.text}
+              </span>
 
               <button
                 type="button"

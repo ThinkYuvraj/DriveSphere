@@ -7,6 +7,9 @@ function getEncryptionKey(): Buffer {
   if (configured && configured.length >= 16) {
     return crypto.createHash('sha256').update(configured).digest();
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ENCRYPTION_KEY (at least 16 characters) must be configured in production.');
+  }
   if (!fallbackKey) {
     fallbackKey = crypto.randomBytes(32);
   }

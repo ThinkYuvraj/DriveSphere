@@ -2,9 +2,9 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { connectMongo } from './db/index.ts';
+import { connectMongo, mongoose } from './db/index.ts';
 import { UserModel } from './db/schema.ts';
 import { requireAuth, type AuthRequest } from './middleware/auth.ts';
 import {
@@ -37,7 +37,13 @@ export function createApp() {
   app.use('/api', csrfOriginGuard);
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'drivesphere', timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      service: 'drivesphere',
+      db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.use('/api', apiRateLimiter);
@@ -124,6 +130,19 @@ export function createApp() {
     res.status(404).json({ error: 'API endpoint not found' });
   });
 
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'File exceeds the 45 MB upload limit' });
+      return;
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Malformed JSON request body' });
+      return;
+    }
+    console.error('Unhandled server error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  });
+
   return app;
 }
 
@@ -153,9 +172,26 @@ async function startServer() {
     }
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`DriveSphere API server listening on port ${port}`);
   });
+
+  const gracefulShutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    const forceExit = setTimeout(() => {
+      console.error('Forced shutdown after timeout');
+      process.exit(1);
+    }, 10_000);
+    forceExit.unref();
+
+    server.close(async () => {
+      await mongoose.disconnect().catch(() => {});
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
   connectMongo()
     .then(() => console.log('Connected to MongoDB'))

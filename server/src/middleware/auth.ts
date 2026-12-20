@@ -50,23 +50,41 @@ export async function upsertUserFromToken(decoded: DecodedIdToken): Promise<DbUs
     }
 
     const id = await getNextSequence('users');
-    const created = await UserModel.create({
-      id,
-      uid: decoded.uid,
-      email,
-      displayName: decoded.name || null,
-      avatarUrl: decoded.picture || null,
-      role: 'owner',
-    });
+    try {
+      const created = await UserModel.create({
+        id,
+        uid: decoded.uid,
+        email,
+        displayName: decoded.name || null,
+        avatarUrl: decoded.picture || null,
+        role: 'owner',
+      });
 
-    return {
-      id: created.id,
-      uid: created.uid,
-      email: created.email,
-      displayName: created.displayName,
-      avatarUrl: created.avatarUrl,
-      role: created.role,
-    };
+      return {
+        id: created.id,
+        uid: created.uid,
+        email: created.email,
+        displayName: created.displayName,
+        avatarUrl: created.avatarUrl,
+        role: created.role,
+      };
+    } catch (createErr: unknown) {
+      const mongoErr = createErr as { code?: number };
+      if (mongoErr?.code === 11000) {
+        const raced = await UserModel.findOne({ uid: decoded.uid }).lean();
+        if (raced) {
+          return {
+            id: raced.id,
+            uid: raced.uid,
+            email: raced.email,
+            displayName: raced.displayName,
+            avatarUrl: raced.avatarUrl,
+            role: raced.role,
+          };
+        }
+      }
+      throw createErr;
+    }
   } catch (error) {
     console.error('Database user upsert failed:', error);
     throw new Error('Failed to verify user workspace profile.', { cause: error });
@@ -115,13 +133,33 @@ export const requireAuth = async (
       return;
     }
 
-    const decoded = await adminAuth.verifyIdToken(idToken);
+    let decoded: DecodedIdToken;
+    try {
+      decoded = await adminAuth.verifyIdToken(idToken);
+    } catch (tokenError) {
+      console.error('Auth verification error:', tokenError);
+      res.status(401).json({ error: 'Invalid or expired authentication session' });
+      return;
+    }
+
     req.firebaseUser = decoded;
-    req.dbUser = await upsertUserFromToken(decoded);
+    try {
+      req.dbUser = await upsertUserFromToken(decoded);
+    } catch (dbError) {
+      console.error('Auth DB lookup error:', dbError);
+      res.status(503).json({
+        error:
+          'Database connection unavailable. Check MongoDB Atlas Network Access IP whitelist and ensure Cluster0 is active.',
+      });
+      return;
+    }
     next();
   } catch (error) {
-    console.error('Auth verification error:', error);
-    res.status(401).json({ error: 'Invalid or expired authentication session' });
+    console.error('Auth middleware error:', error);
+    res.status(503).json({
+      error:
+        'Database connection unavailable. Check MongoDB Atlas Network Access IP whitelist and ensure Cluster0 is active.',
+    });
   }
 };
 

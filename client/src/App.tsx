@@ -3,18 +3,14 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import {
   Eye,
   EyeOff,
-  FolderOpen,
   HardDrive,
-  Home,
   Layers,
   Lock,
   Mail,
   Phone,
   Plus,
   RefreshCw,
-  Share2,
   ShieldCheck,
-  Star,
   X,
 } from 'lucide-react';
 import type { ConfirmationResult, User } from 'firebase/auth';
@@ -44,6 +40,8 @@ import { UploadModal } from './components/UploadModal.tsx';
 import { FilePreviewModal } from './components/FilePreviewModal.tsx';
 import { ActivityPanel } from './components/ActivityPanel.tsx';
 import { ConfirmDialog } from './components/ConfirmDialog.tsx';
+import { LegalPage } from './components/LegalPages.tsx';
+import { SettingsPanel, type ThemeMode } from './components/SettingsPanel.tsx';
 import { Toaster, type ToastItem } from './components/Toaster.tsx';
 
 const queryClient = new QueryClient({
@@ -86,7 +84,33 @@ function DriveSphereWorkspace() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState('modified');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>(() => {
+    try {
+      const saved = localStorage.getItem('drivesphere_default_view');
+      if (saved === 'grid' || saved === 'list') return saved;
+    } catch {
+      // ignore
+    }
+    return 'list';
+  });
+  const [pageSize, setPageSize] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('drivesphere_page_size'));
+      if ([15, 25, 50, 100].includes(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 25;
+  });
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('drivesphere_theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+    } catch {
+      // ignore
+    }
+    return 'light';
+  });
   const [page, setPage] = useState(1);
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
 
@@ -108,6 +132,115 @@ function DriveSphereWorkspace() {
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [inactivityMinutes, setInactivityMinutes] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('drivesphere_inactivity_timeout_minutes');
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 240) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return 15;
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const applyTheme = () => {
+      const prefersDark =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const shouldUseDark = theme === 'dark' || (theme === 'system' && prefersDark);
+      root.classList.toggle('dark', shouldUseDark);
+    };
+
+    applyTheme();
+    try {
+      localStorage.setItem('drivesphere_theme', theme);
+    } catch {
+      // ignore
+    }
+
+    if (theme !== 'system' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', applyTheme);
+    return () => mq.removeEventListener('change', applyTheme);
+  }, [theme]);
+
+  const handleChangeTheme = (nextTheme: ThemeMode) => {
+    setTheme(nextTheme);
+    pushToast('success', `Theme switched to ${nextTheme}.`);
+  };
+
+  const handleChangeDefaultView = (mode: 'list' | 'grid') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('drivesphere_default_view', mode);
+    } catch {
+      // ignore
+    }
+    pushToast('success', `Default view set to ${mode}.`);
+  };
+
+  const handleChangePageSize = (size: number) => {
+    setPageSize(size);
+    setPage(1);
+    try {
+      localStorage.setItem('drivesphere_page_size', String(size));
+    } catch {
+      // ignore
+    }
+    pushToast('success', `Showing ${size} files per page.`);
+  };
+
+  const handleUpdatePasscode = async (passcode: string, currentPasscode?: string) => {
+    try {
+      await api.updatePasscode({ passcode, currentPasscode });
+      await qc.invalidateQueries({ queryKey: ['me'] });
+      pushToast('success', 'Workspace passcode updated.');
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Failed to update passcode');
+      throw err;
+    }
+  };
+  const handleUpdateInactivityMinutes = (minutes: number) => {
+    setInactivityMinutes(minutes);
+    try {
+      localStorage.setItem('drivesphere_inactivity_timeout_minutes', String(minutes));
+    } catch {
+      // ignore
+    }
+    pushToast(
+      'success',
+      minutes === 0
+        ? 'Inactivity auto-logout disabled.'
+        : `Inactivity timeout set to ${minutes} minute(s).`
+    );
+  };
+  const [legalRoute, setLegalRoute] = useState<'none' | 'privacy' | 'terms'>(() => {
+    const p = window.location.pathname.toLowerCase();
+    if (p === '/privacy' || p === '/privacy-policy') return 'privacy';
+    if (p === '/terms' || p === '/terms-of-service') return 'terms';
+    return 'none';
+  });
+
+  useEffect(() => {
+    const onPop = () => {
+      const p = window.location.pathname.toLowerCase();
+      if (p === '/privacy' || p === '/privacy-policy') setLegalRoute('privacy');
+      else if (p === '/terms' || p === '/terms-of-service') setLegalRoute('terms');
+      else setLegalRoute('none');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const openLegalPage = (pageName: 'none' | 'privacy' | 'terms') => {
+    const nextPath = pageName === 'privacy' ? '/privacy' : pageName === 'terms' ? '/terms' : '/';
+    window.history.pushState({}, '', nextPath);
+    setLegalRoute(pageName);
+  };
 
   const dismissToast = (id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -187,6 +320,7 @@ function DriveSphereWorkspace() {
         sortBy,
         sortDir,
         page,
+        pageSize,
       },
     ],
     queryFn: () =>
@@ -200,7 +334,7 @@ function DriveSphereWorkspace() {
         sortBy,
         sortDir,
         page,
-        limit: 25,
+        limit: pageSize,
       }),
     enabled: isAuthenticated,
   });
@@ -350,6 +484,59 @@ function DriveSphereWorkspace() {
     qc.clear();
     await logoutUser().catch(() => {});
   };
+
+  useEffect(() => {
+    if (!isAuthenticated || inactivityMinutes <= 0) return;
+
+    const timeoutMs = inactivityMinutes * 60_000;
+    const warningLeadMs = 60_000;
+    let logoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let warningTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastActivityAt = Date.now();
+
+    const scheduleTimers = () => {
+      if (logoutTimer) clearTimeout(logoutTimer);
+      if (warningTimer) clearTimeout(warningTimer);
+
+      if (timeoutMs > warningLeadMs) {
+        warningTimer = setTimeout(() => {
+          pushToast('info', 'No activity detected. Signing out in 60 seconds for security.');
+        }, timeoutMs - warningLeadMs);
+      }
+
+      logoutTimer = setTimeout(() => {
+        pushToast('info', `Signed out after ${inactivityMinutes} minute(s) of inactivity.`);
+        void handleLogout();
+      }, timeoutMs);
+    };
+
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityAt < 1000) return;
+      lastActivityAt = now;
+      scheduleTimers();
+    };
+
+    scheduleTimers();
+    const events: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ];
+    for (const evt of events) {
+      window.addEventListener(evt, onActivity, { passive: true });
+    }
+
+    return () => {
+      if (logoutTimer) clearTimeout(logoutTimer);
+      if (warningTimer) clearTimeout(warningTimer);
+      for (const evt of events) {
+        window.removeEventListener(evt, onActivity);
+      }
+    };
+  }, [isAuthenticated, inactivityMinutes]);
 
   const handleConnectAccount = async (loginHint?: string) => {
     setConnectingAccount(true);
@@ -548,6 +735,10 @@ function DriveSphereWorkspace() {
     return { driveId: last.driveId, accountId: last.accountId };
   }, [breadcrumbs]);
 
+  if (legalRoute !== 'none') {
+    return <LegalPage type={legalRoute} onBack={() => openLegalPage('none')} />;
+  }
+
   if (!authReady) {
     return (
       <div className="min-h-[100dvh] bg-[#F8FAFD] flex items-center justify-center">
@@ -593,7 +784,7 @@ function DriveSphereWorkspace() {
                 <div className="flex items-start gap-3">
                   <RefreshCw className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
                   <span>
-                    Incremental Drive Changes API indexing stored in PostgreSQL
+                    Incremental Drive Changes API indexing with MongoDB &amp; Firebase
                   </span>
                 </div>
                 <div className="flex items-start gap-3">
@@ -882,8 +1073,29 @@ function DriveSphereWorkspace() {
           </div>
         </main>
 
-        <footer className="py-4 px-6 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
-          DriveSphere · Multi-Account Google Drive Management Platform
+        <footer className="py-4 px-6 border-t border-slate-200 bg-white flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500">
+          <span>DriveSphere · Multi-Account Google Drive Management Platform</span>
+          <span aria-hidden="true">·</span>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              e.preventDefault();
+              openLegalPage('privacy');
+            }}
+            className="text-[#0B57D0] hover:underline"
+          >
+            Privacy Policy
+          </a>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault();
+              openLegalPage('terms');
+            }}
+            className="text-[#0B57D0] hover:underline"
+          >
+            Terms of Service
+          </a>
         </footer>
         <Toaster toasts={toasts} onDismiss={dismissToast} />
       </div>
@@ -919,7 +1131,12 @@ function DriveSphereWorkspace() {
           searchQuery={searchQuery}
           onSearchChange={(val) => {
             setSearchQuery(val);
-            if (val.trim() && (activeSection === 'accounts' || activeSection === 'activity')) {
+            if (
+              val.trim() &&
+              (activeSection === 'accounts' ||
+                activeSection === 'activity' ||
+                activeSection === 'settings')
+            ) {
               setActiveSection('files');
             }
           }}
@@ -933,8 +1150,8 @@ function DriveSphereWorkspace() {
           hasAccounts={accounts.length > 0}
         />
 
-        <main className="flex-1 px-3 pb-24 sm:px-6 lg:pb-6 max-w-[1440px] w-full mx-auto">
-          <div className="rounded-2xl bg-white p-4 sm:p-6 min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)] space-y-6">
+        <main className="flex-1 px-3 pb-6 sm:px-6 max-w-[1440px] w-full mx-auto">
+          <div className="rounded-2xl bg-white p-4 sm:p-6 min-h-[calc(100dvh-5rem)] space-y-6">
           {activeSection === 'overview' && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -944,53 +1161,29 @@ function DriveSphereWorkspace() {
                     Aggregate capacity across {accounts.length} connected Google Drive account(s)
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleConnectAccount()}
-                  disabled={connectingAccount}
-                  className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  {connectingAccount ? 'Connecting...' : '+ Add Google Account'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('accounts')}
+                    className="px-3.5 py-2 text-xs font-medium text-[#444746] bg-[#F0F4F9] hover:bg-[#E9EEF6] rounded-full transition-colors whitespace-nowrap"
+                  >
+                    Connected apps ({accounts.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConnectAccount()}
+                    disabled={connectingAccount}
+                    className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors whitespace-nowrap"
+                  >
+                    {connectingAccount ? 'Connecting...' : '+ Add Google Account'}
+                  </button>
+                </div>
               </div>
 
               <StorageAnalytics
                 analytics={analyticsQuery.data}
                 isLoading={analyticsQuery.isLoading}
               />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-slate-900">Connected Accounts</h2>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('accounts')}
-                    className="text-xs font-medium text-blue-600 hover:underline"
-                  >
-                    Manage all accounts
-                  </button>
-                </div>
-                <AccountCards
-                  accounts={accounts}
-                  isLoading={accountsQuery.isLoading}
-                  syncingAccountId={syncingAccountId}
-                  onSyncAccount={handleSyncAccount}
-                  onReconnectAccount={(email) => handleConnectAccount(email)}
-                  onDisconnectAccount={(acc) => setDisconnectTarget(acc)}
-                  onUpdateLabel={async (id, label) => {
-                    await api.updateAccount(id, { label: label || null });
-                    await invalidateWorkspaceData();
-                    pushToast('success', 'Account label updated.');
-                  }}
-                  onConnectNew={() => handleConnectAccount()}
-                  onFilterByAccount={(accId) => {
-                    setSelectedAccountId(String(accId));
-                    setActiveSection('files');
-                    setBreadcrumbs([]);
-                    setPage(1);
-                  }}
-                />
-              </div>
 
               <div className="space-y-3">
                 <h2 className="text-base font-semibold text-slate-900">Recent Unified Files</h2>
@@ -1147,7 +1340,7 @@ function DriveSphereWorkspace() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">Connected Accounts & Quotas</h1>
+                  <h1 className="text-xl font-bold text-slate-900">Connected Apps &amp; Accounts</h1>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Manage personal Gmail and Google Workspace drives, monitor quotas, and run incremental syncs
                   </p>
@@ -1197,6 +1390,25 @@ function DriveSphereWorkspace() {
                 isLoading={activityQuery.isLoading}
               />
             </div>
+          )}
+
+          {activeSection === 'settings' && (
+            <SettingsPanel
+              theme={theme}
+              onChangeTheme={handleChangeTheme}
+              defaultView={viewMode}
+              onChangeDefaultView={handleChangeDefaultView}
+              pageSize={pageSize}
+              onChangePageSize={handleChangePageSize}
+              inactivityMinutes={inactivityMinutes}
+              onUpdateInactivityMinutes={handleUpdateInactivityMinutes}
+              onSyncAll={handleSyncAll}
+              syncingAll={syncingAll}
+              hasAccounts={accounts.length > 0}
+              onUpdatePasscode={handleUpdatePasscode}
+              user={meQuery.data?.user ?? null}
+              onLogout={handleLogout}
+            />
           )}
           </div>
         </main>
@@ -1265,7 +1477,7 @@ function DriveSphereWorkspace() {
         onCancel={() => setDisconnectTarget(null)}
       />
 
-      {/* Mobile Floating "+" Action Button (iOS & Android Google Drive style) */}
+      {/* Mobile Floating "+" Action Button */}
       <button
         type="button"
         onClick={() =>
@@ -1273,54 +1485,11 @@ function DriveSphereWorkspace() {
             ? setUploadModalState({ open: true, tab: 'upload' })
             : handleConnectAccount()
         }
-        className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 h-14 w-14 rounded-2xl bg-[#C2E7FF] text-[#001D35] shadow-[0_4px_12px_rgba(0,0,0,0.2)] flex items-center justify-center active:scale-95 transition-transform"
+        className="lg:hidden fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 h-14 w-14 rounded-2xl bg-[#C2E7FF] text-[#001D35] shadow-[0_4px_12px_rgba(0,0,0,0.2)] flex items-center justify-center active:scale-95 transition-transform"
         aria-label={accounts.length > 0 ? 'Upload file' : 'Add Google Account'}
       >
         <Plus className="h-6 w-6" />
       </button>
-
-      {/* Mobile Bottom Navigation Bar (iOS & Android) */}
-      <nav
-        aria-label="Mobile bottom navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#F0F4F9]/95 backdrop-blur-md border-t border-[#E1E3E1] pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="grid grid-cols-4 h-16">
-          {(
-            [
-              { id: 'overview', label: 'Home', icon: Home },
-              { id: 'files', label: 'Files', icon: FolderOpen },
-              { id: 'shared', label: 'Shared', icon: Share2 },
-              { id: 'starred', label: 'Starred', icon: Star },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveSection(item.id);
-                  setBreadcrumbs([]);
-                  setPage(1);
-                }}
-                className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium"
-              >
-                <span
-                  className={`px-4 py-1 rounded-full transition-colors ${
-                    active ? 'bg-[#C2E7FF] text-[#001D35]' : 'text-[#444746]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className={active ? 'text-[#001D35] font-semibold' : 'text-[#444746]'}>
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       <Toaster toasts={toasts} onDismiss={dismissToast} />
     </div>

@@ -23,6 +23,7 @@ export async function connectMongo(): Promise<typeof mongoose> {
   if (!global._mongoConnectPromise) {
     global._mongoConnectPromise = mongoose
       .connect(uri, {
+        family: 4,
         maxPoolSize: 10,
         serverSelectionTimeoutMS: 10000,
       })

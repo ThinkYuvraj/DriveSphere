@@ -248,6 +248,12 @@ export const api = {
 
   getMe: () => apiRequest<{ user: UserProfile }>('/api/me'),
 
+  updatePasscode: (payload: { passcode: string; currentPasscode?: string }) =>
+    apiRequest<{ updated: boolean }>('/api/security/passcode', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getAccounts: () => apiRequest<{ accounts: ConnectedAccount[] }>('/api/accounts'),
 
   connectAccount: (payload: {

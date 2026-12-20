@@ -5,7 +5,9 @@ import {
   FolderOpen,
   FolderPlus,
   Home,
+  Link2,
   Plus,
+  Settings,
   Share2,
   Star,
   Upload,
@@ -21,7 +23,8 @@ export type NavSection =
   | 'starred'
   | 'shared'
   | 'accounts'
-  | 'activity';
+  | 'activity'
+  | 'settings';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -42,8 +45,9 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
   { id: 'files', label: 'My Drive', icon: FolderOpen },
   { id: 'shared', label: 'Shared with me', icon: Share2 },
   { id: 'starred', label: 'Starred', icon: Star },
-  { id: 'accounts', label: 'Accounts & Storage', icon: Users },
+  { id: 'accounts', label: 'Connected apps', icon: Link2 },
   { id: 'activity', label: 'Activity', icon: Activity },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({

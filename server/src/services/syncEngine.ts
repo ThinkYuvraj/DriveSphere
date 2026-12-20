@@ -93,9 +93,14 @@ export async function resolveValidAccessToken(accountId: number, userId: number)
     }
   }
 
-  if (accessToken && account.status === 'connected') {
+  if (accessToken && account.status === 'connected' && !isExpired) {
     return accessToken;
   }
+
+  await ConnectedAccountModel.updateOne(
+    { id: account.id },
+    { $set: { status: 'token_expired' } }
+  );
 
   throw new DriveApiError(
     `Session expired for ${account.email}. Click Reconnect on this account to refresh Google Drive access.`,
@@ -295,8 +300,8 @@ export async function syncAccountDrive(
       let pages = 0;
       const seenDriveIds = new Set<string>();
 
-      while (pages < 8) {
-        const page = await listDriveFilesPage(accessToken, nextPageToken, 100);
+      while (pages < 25) {
+        const page = await listDriveFilesPage(accessToken, nextPageToken, 1000);
         for (const file of page.files) {
           if (file.id) seenDriveIds.add(file.id);
         }

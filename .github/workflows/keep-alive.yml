@@ -2,7 +2,7 @@ name: Keep Server Alive
 
 on:
   schedule:
-    - cron: '*/7 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -13,10 +13,7 @@ jobs:
         env:
           KEEP_ALIVE_URL: ${{ secrets.KEEP_ALIVE_URL }}
         run: |
-          if [ -z "$KEEP_ALIVE_URL" ]; then
-            echo "KEEP_ALIVE_URL secret is not set. Add it in GitHub Repo Settings -> Secrets and variables -> Actions."
-            exit 0
-          fi
-          echo "Pinging $KEEP_ALIVE_URL ..."
-          curl --fail --silent --show-error --max-time 20 "$KEEP_ALIVE_URL"
+          TARGET_URL="${KEEP_ALIVE_URL:-https://drivesphere-qcfu.onrender.com/api/health}"
+          echo "Pinging $TARGET_URL ..."
+          curl --fail --silent --show-error --max-time 25 "$TARGET_URL"
           echo ""

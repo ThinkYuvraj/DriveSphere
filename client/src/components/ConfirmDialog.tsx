@@ -9,6 +9,9 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  dontAskAgainChecked?: boolean;
+  onDontAskAgainChange?: (checked: boolean) => void;
+  dontAskAgainLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -21,6 +24,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   cancelLabel = 'Cancel',
   destructive = true,
   loading = false,
+  dontAskAgainChecked = false,
+  onDontAskAgainChange,
+  dontAskAgainLabel = "Don't ask again",
   onConfirm,
   onCancel,
 }) => {
@@ -60,6 +66,19 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {onDontAskAgainChange && (
+          <label className="mt-4 flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none pl-12">
+            <input
+              type="checkbox"
+              checked={dontAskAgainChecked}
+              onChange={(e) => onDontAskAgainChange(e.target.checked)}
+              disabled={loading}
+              className="h-4 w-4 rounded border-slate-300 accent-[#0B57D0]"
+            />
+            <span>{dontAskAgainLabel}</span>
+          </label>
+        )}
 
         <div className="mt-6 flex items-center justify-end gap-3">
           <button

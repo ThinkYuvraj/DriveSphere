@@ -34,6 +34,13 @@ export async function getNextSequence(name: string): Promise<number> {
   return doc.seq;
 }
 
+export interface UserPreferences {
+  theme: 'light' | 'dark' | 'high-contrast' | 'system';
+  defaultView: 'list' | 'grid';
+  pageSize: number;
+  inactivityMinutes: number;
+}
+
 export interface UserDoc {
   id: number;
   uid: string;
@@ -42,6 +49,7 @@ export interface UserDoc {
   avatarUrl: string | null;
   role: string;
   passwordHash: string | null;
+  preferences?: UserPreferences;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,6 +63,20 @@ const userSchema = new Schema<UserDoc>(
     avatarUrl: { type: String, default: null },
     role: { type: String, required: true, default: 'owner' },
     passwordHash: { type: String, default: null },
+    preferences: {
+      type: {
+        theme: { type: String, enum: ['light', 'dark', 'high-contrast', 'system'], default: 'light' },
+        defaultView: { type: String, enum: ['list', 'grid'], default: 'list' },
+        pageSize: { type: Number, default: 25 },
+        inactivityMinutes: { type: Number, default: 15 },
+      },
+      default: () => ({
+        theme: 'light',
+        defaultView: 'list',
+        pageSize: 25,
+        inactivityMinutes: 15,
+      }),
+    },
   },
   { timestamps: true, versionKey: false }
 );
@@ -140,6 +162,7 @@ export interface DriveFileDoc {
   thumbnailLink: string | null;
   ownerEmail: string | null;
   permissionsSummary: DrivePermissionItem[] | null;
+  folderColor: string | null;
   driveCreatedTime: Date | null;
   driveModifiedTime: Date | null;
   indexedAt: Date;
@@ -165,6 +188,7 @@ const driveFileSchema = new Schema<DriveFileDoc>(
     thumbnailLink: { type: String, default: null },
     ownerEmail: { type: String, default: null },
     permissionsSummary: { type: Schema.Types.Mixed, default: null },
+    folderColor: { type: String, default: null },
     driveCreatedTime: { type: Date, default: null },
     driveModifiedTime: { type: Date, default: null },
     indexedAt: { type: Date, required: true, default: Date.now },

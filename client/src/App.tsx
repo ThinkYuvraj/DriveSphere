@@ -32,7 +32,7 @@ import {
   type DriveFileItem,
 } from './lib/api.ts';
 import { Sidebar, type NavSection } from './components/Sidebar.tsx';
-import { TopBar } from './components/TopBar.tsx';
+import { TopBar, type NotificationItem } from './components/TopBar.tsx';
 import { StorageAnalytics } from './components/StorageAnalytics.tsx';
 import { AccountCards } from './components/AccountCards.tsx';
 import { FileExplorer, type BreadcrumbItem } from './components/FileExplorer.tsx';
@@ -105,7 +105,9 @@ function DriveSphereWorkspace() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('drivesphere_theme');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+      if (saved === 'light' || saved === 'dark' || saved === 'high-contrast' || saved === 'system') {
+        return saved;
+      }
     } catch {
       // ignore
     }
@@ -115,6 +117,7 @@ function DriveSphereWorkspace() {
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [connectingAccount, setConnectingAccount] = useState(false);
   const [syncingAccountId, setSyncingAccountId] = useState<number | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -127,10 +130,30 @@ function DriveSphereWorkspace() {
   const [deleteFileTarget, setDeleteFileTarget] = useState<DriveFileItem | null>(null);
   const [deletePermanent, setDeletePermanent] = useState(false);
   const [deletingFile, setDeletingFile] = useState(false);
+  const [dontAskDeleteAgain, setDontAskDeleteAgain] = useState(false);
+  const [skipDeleteConfirm, setSkipDeleteConfirm] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('drivesphere_skip_delete_confirm') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [disconnectTarget, setDisconnectTarget] = useState<ConnectedAccount | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('drivesphere_notifications');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.slice(0, 50);
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
   const [authError, setAuthError] = useState<string | null>(null);
   const [inactivityMinutes, setInactivityMinutes] = useState<number>(() => {
     try {
@@ -151,25 +174,45 @@ function DriveSphereWorkspace() {
       const prefersDark =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const shouldUseDark = theme === 'dark' || (theme === 'system' && prefersDark);
+      const shouldUseDark =
+        theme === 'dark' ||
+        theme === 'high-contrast' ||
+        (theme === 'system' && prefersDark);
+
+      root.classList.add('theme-transition');
       root.classList.toggle('dark', shouldUseDark);
+      root.classList.toggle('high-contrast', theme === 'high-contrast');
     };
 
     applyTheme();
+
+    const fadeTimer = setTimeout(() => {
+      root.classList.remove('theme-transition');
+    }, 500);
+
     try {
       localStorage.setItem('drivesphere_theme', theme);
     } catch {
       // ignore
     }
 
-    if (theme !== 'system' || typeof window.matchMedia !== 'function') return;
+    if (theme !== 'system' || typeof window.matchMedia !== 'function') {
+      return () => clearTimeout(fadeTimer);
+    }
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener('change', applyTheme);
-    return () => mq.removeEventListener('change', applyTheme);
+    const onSystemChange = () => applyTheme();
+    mq.addEventListener('change', onSystemChange);
+    return () => {
+      clearTimeout(fadeTimer);
+      mq.removeEventListener('change', onSystemChange);
+    };
   }, [theme]);
 
   const handleChangeTheme = (nextTheme: ThemeMode) => {
     setTheme(nextTheme);
+    if (isAuthenticated) {
+      void api.updatePreferences({ theme: nextTheme }).catch(() => {});
+    }
     pushToast('success', `Theme switched to ${nextTheme}.`);
   };
 
@@ -179,6 +222,9 @@ function DriveSphereWorkspace() {
       localStorage.setItem('drivesphere_default_view', mode);
     } catch {
       // ignore
+    }
+    if (isAuthenticated) {
+      void api.updatePreferences({ defaultView: mode }).catch(() => {});
     }
     pushToast('success', `Default view set to ${mode}.`);
   };
@@ -190,6 +236,9 @@ function DriveSphereWorkspace() {
       localStorage.setItem('drivesphere_page_size', String(size));
     } catch {
       // ignore
+    }
+    if (isAuthenticated) {
+      void api.updatePreferences({ pageSize: size }).catch(() => {});
     }
     pushToast('success', `Showing ${size} files per page.`);
   };
@@ -210,6 +259,9 @@ function DriveSphereWorkspace() {
       localStorage.setItem('drivesphere_inactivity_timeout_minutes', String(minutes));
     } catch {
       // ignore
+    }
+    if (isAuthenticated) {
+      void api.updatePreferences({ inactivityMinutes: minutes }).catch(() => {});
     }
     pushToast(
       'success',
@@ -246,12 +298,68 @@ function DriveSphereWorkspace() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const pushNotification = (
+    kind: NotificationItem['kind'],
+    title: string,
+    message: string
+  ) => {
+    const nextItem: NotificationItem = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      kind,
+      title,
+      message,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    setNotifications((prev) => {
+      const updated = [nextItem, ...prev].slice(0, 50);
+      try {
+        localStorage.setItem('drivesphere_notifications', JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
   const pushToast = (type: 'success' | 'error' | 'info', text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-3), { id, type, text }]);
+    setToasts((prev) => {
+      if (prev.some((t) => t.type === type && t.text === text)) return prev;
+      return [...prev.slice(-3), { id, type, text }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
+
+    if (!text.startsWith('Downloading ')) {
+      const lower = text.toLowerCase();
+      const kind: NotificationItem['kind'] =
+        type === 'error'
+          ? 'error'
+          : lower.includes('upload')
+          ? 'upload'
+          : lower.includes('folder')
+          ? 'folder'
+          : lower.includes('sync')
+          ? 'sync'
+          : lower.includes('download')
+          ? 'download'
+          : 'info';
+      const title =
+        kind === 'error'
+          ? 'Action Failed'
+          : kind === 'upload'
+          ? 'File Upload'
+          : kind === 'folder'
+          ? 'Folder Activity'
+          : kind === 'sync'
+          ? 'Drive Sync'
+          : kind === 'download'
+          ? 'File Download'
+          : 'Workspace Update';
+      pushNotification(kind, title, text);
+    }
   };
 
   useEffect(() => {
@@ -279,6 +387,23 @@ function DriveSphereWorkspace() {
     enabled: isAuthenticated,
     retry: false,
   });
+
+  useEffect(() => {
+    const prefs = meQuery.data?.user?.preferences;
+    if (!prefs) return;
+    if (prefs.theme === 'light' || prefs.theme === 'dark' || prefs.theme === 'system') {
+      setTheme(prefs.theme);
+    }
+    if (prefs.defaultView === 'list' || prefs.defaultView === 'grid') {
+      setViewMode(prefs.defaultView);
+    }
+    if ([15, 25, 50, 100].includes(prefs.pageSize)) {
+      setPageSize(prefs.pageSize);
+    }
+    if (Number.isFinite(prefs.inactivityMinutes) && prefs.inactivityMinutes >= 0) {
+      setInactivityMinutes(prefs.inactivityMinutes);
+    }
+  }, [meQuery.data?.user?.id]);
 
   useEffect(() => {
     if (meQuery.isError && hasLocalToken && !firebaseUser) {
@@ -618,6 +743,7 @@ function DriveSphereWorkspace() {
     try {
       pushToast('info', `Downloading "${file.name}"...`);
       await api.downloadFile(file.id, file.name);
+      pushNotification('download', 'File Downloaded', `Downloaded "${file.name}".`);
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'Download failed');
     }
@@ -660,6 +786,16 @@ function DriveSphereWorkspace() {
     }
   };
 
+  const handleChangeColor = async (file: DriveFileItem, color: string | null) => {
+    try {
+      await api.updateFile(file.id, { folderColor: color });
+      await invalidateWorkspaceData();
+      pushToast('success', color ? `Updated folder color for "${file.name}".` : `Reset folder color for "${file.name}".`);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Failed to update folder color');
+    }
+  };
+
   const handleMoveFile = async (file: DriveFileItem, targetFolder: DriveFileItem) => {
     if (file.accountId !== targetFolder.accountId) {
       pushToast(
@@ -690,17 +826,16 @@ function DriveSphereWorkspace() {
     }
   };
 
-  const handleConfirmDeleteFile = async () => {
-    if (!deleteFileTarget) return;
+  const executeDeleteFile = async (target: DriveFileItem, permanent: boolean) => {
     setDeletingFile(true);
     try {
-      await api.deleteFile(deleteFileTarget.id, deletePermanent);
+      await api.deleteFile(target.id, permanent);
       await invalidateWorkspaceData();
       pushToast(
         'success',
-        deletePermanent
-          ? `Permanently deleted "${deleteFileTarget.name}".`
-          : `Moved "${deleteFileTarget.name}" to Google Drive Trash.`
+        permanent
+          ? `Permanently deleted "${target.name}".`
+          : `Moved "${target.name}" to Google Drive Trash.`
       );
       setDeleteFileTarget(null);
       setDeletePermanent(false);
@@ -709,6 +844,19 @@ function DriveSphereWorkspace() {
     } finally {
       setDeletingFile(false);
     }
+  };
+
+  const handleConfirmDeleteFile = async () => {
+    if (!deleteFileTarget) return;
+    if (dontAskDeleteAgain) {
+      setSkipDeleteConfirm(true);
+      try {
+        localStorage.setItem('drivesphere_skip_delete_confirm', 'true');
+      } catch {
+        // ignore
+      }
+    }
+    await executeDeleteFile(deleteFileTarget, deletePermanent);
   };
 
   const handleConfirmDisconnect = async () => {
@@ -752,9 +900,11 @@ function DriveSphereWorkspace() {
       <div className="min-h-[100dvh] bg-[#F8FAFD] flex flex-col justify-between pb-[env(safe-area-inset-bottom)]">
         <header className="h-16 px-6 bg-white border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <HardDrive className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="DriveSphere logo"
+              className="h-9 w-9 rounded-lg object-contain shrink-0"
+            />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900">
               DriveSphere
             </span>
@@ -1122,6 +1272,9 @@ function DriveSphereWorkspace() {
         connectingAccount={connectingAccount}
         onOpenUpload={() => setUploadModalState({ open: true, tab: 'upload' })}
         onOpenNewFolder={() => setUploadModalState({ open: true, tab: 'folder' })}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onSyncAll={handleSyncAll}
+        syncingAll={syncingAll}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -1133,9 +1286,9 @@ function DriveSphereWorkspace() {
             setSearchQuery(val);
             if (
               val.trim() &&
-              (activeSection === 'accounts' ||
-                activeSection === 'activity' ||
-                activeSection === 'settings')
+              activeSection !== 'files' &&
+              activeSection !== 'starred' &&
+              activeSection !== 'shared'
             ) {
               setActiveSection('files');
             }
@@ -1148,117 +1301,74 @@ function DriveSphereWorkspace() {
           user={meQuery.data?.user ?? null}
           onLogout={handleLogout}
           hasAccounts={accounts.length > 0}
+          notifications={notifications}
+          onMarkNotificationRead={(id) => {
+            setNotifications((prev) => {
+              const updated = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+              try {
+                localStorage.setItem('drivesphere_notifications', JSON.stringify(updated));
+              } catch {
+                // ignore
+              }
+              return updated;
+            });
+          }}
+          onMarkAllNotificationsRead={() => {
+            setNotifications((prev) => {
+              const updated = prev.map((n) => ({ ...n, read: true }));
+              try {
+                localStorage.setItem('drivesphere_notifications', JSON.stringify(updated));
+              } catch {
+                // ignore
+              }
+              return updated;
+            });
+          }}
+          onClearNotifications={() => {
+            setNotifications([]);
+            try {
+              localStorage.removeItem('drivesphere_notifications');
+            } catch {
+              // ignore
+            }
+          }}
         />
 
-        <main className="flex-1 px-3 pb-6 sm:px-6 max-w-[1440px] w-full mx-auto">
-          <div className="rounded-2xl bg-white p-4 sm:p-6 min-h-[calc(100dvh-5rem)] space-y-6">
+        <main className="flex-1 px-3 pb-4 sm:px-6 max-w-[1440px] w-full mx-auto">
+          <div className="rounded-2xl bg-white p-4 sm:p-6 h-[calc(100dvh-5rem)] flex flex-col overflow-hidden space-y-4">
           {activeSection === 'overview' && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex-1 min-h-0 flex flex-col space-y-4">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="text-xl font-bold text-slate-900">Storage & Workspace Overview</h1>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Aggregate capacity across {accounts.length} connected Google Drive account(s)
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('accounts')}
-                    className="px-3.5 py-2 text-xs font-medium text-[#444746] bg-[#F0F4F9] hover:bg-[#E9EEF6] rounded-full transition-colors whitespace-nowrap"
-                  >
-                    Connected apps ({accounts.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleConnectAccount()}
-                    disabled={connectingAccount}
-                    className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors whitespace-nowrap"
-                  >
-                    {connectingAccount ? 'Connecting...' : '+ Add Google Account'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleConnectAccount()}
+                  disabled={connectingAccount}
+                  className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors whitespace-nowrap"
+                >
+                  {connectingAccount ? 'Connecting...' : '+ Add Google Account'}
+                </button>
               </div>
 
-              <StorageAnalytics
-                analytics={analyticsQuery.data}
-                isLoading={analyticsQuery.isLoading}
-              />
-
-              <div className="space-y-3">
-                <h2 className="text-base font-semibold text-slate-900">Recent Unified Files</h2>
-                <FileExplorer
-                  files={filesQuery.data?.files ?? []}
-                  pagination={filesQuery.data?.pagination}
-                  isLoading={filesQuery.isLoading}
-                  accounts={accounts}
-                  selectedAccountId={selectedAccountId}
-                  onAccountFilterChange={(id) => {
-                    setSelectedAccountId(id);
-                    setBreadcrumbs([]);
-                    setPage(1);
-                  }}
-                  categoryFilter={categoryFilter}
-                  onCategoryFilterChange={(cat) => {
-                    setCategoryFilter(cat);
-                    setPage(1);
-                  }}
-                  sortBy={sortBy}
-                  sortDir={sortDir}
-                  onSortChange={(col) => {
-                    if (sortBy === col) {
-                      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-                    } else {
-                      setSortBy(col);
-                      setSortDir(col === 'name' ? 'asc' : 'desc');
-                    }
-                    setPage(1);
-                  }}
-                  viewMode={viewMode}
-                  onViewModeChange={setViewMode}
-                  breadcrumbs={breadcrumbs}
-                  onNavigateFolder={(folder) => {
-                    setBreadcrumbs((prev) => [
-                      ...prev,
-                      {
-                        driveId: folder.driveFileId,
-                        name: folder.name,
-                        accountId: folder.accountId,
-                      },
-                    ]);
-                    setPage(1);
-                  }}
-                  onNavigateBreadcrumb={(idx) => {
-                    if (idx < 0) {
-                      setBreadcrumbs([]);
-                    } else {
-                      setBreadcrumbs((prev) => prev.slice(0, idx + 1));
-                    }
-                    setPage(1);
-                  }}
-                  onPageChange={setPage}
-                  onPreviewFile={setPreviewFile}
-                  onToggleStar={handleToggleStar}
-                  onDownloadFile={handleDownloadFile}
-                  onRequestDelete={(file) => {
-                    setDeleteFileTarget(file);
-                    setDeletePermanent(false);
-                  }}
-                  onOpenUpload={() => setUploadModalState({ open: true, tab: 'upload' })}
-                  onOpenNewFolder={() => setUploadModalState({ open: true, tab: 'folder' })}
-                  onDropUpload={handleDropUpload}
-                  onMoveFile={handleMoveFile}
-                  onRenameFile={handleRenameFile}
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+                <StorageAnalytics
+                  analytics={analyticsQuery.data}
+                  isLoading={analyticsQuery.isLoading}
                 />
               </div>
-            </>
+            </div>
           )}
 
           {(activeSection === 'files' ||
             activeSection === 'starred' ||
             activeSection === 'shared') && (
-            <div className="space-y-4">
-              <div>
+            <div className="flex-1 min-h-0 flex flex-col space-y-4">
+              <div className="shrink-0">
                 <h1 className="text-xl font-bold text-slate-900">
                   {activeSection === 'starred'
                     ? 'Starred Files'
@@ -1271,6 +1381,7 @@ function DriveSphereWorkspace() {
                 </p>
               </div>
               <FileExplorer
+                sectionMode={activeSection}
                 files={filesQuery.data?.files ?? []}
                 pagination={filesQuery.data?.pagination}
                 isLoading={filesQuery.isLoading}
@@ -1324,21 +1435,31 @@ function DriveSphereWorkspace() {
                 onToggleStar={handleToggleStar}
                 onDownloadFile={handleDownloadFile}
                 onRequestDelete={(file) => {
+                  if (skipDeleteConfirm) {
+                    void executeDeleteFile(file, false);
+                    return;
+                  }
+                  setDontAskDeleteAgain(false);
                   setDeleteFileTarget(file);
                   setDeletePermanent(false);
                 }}
                 onOpenUpload={() => setUploadModalState({ open: true, tab: 'upload' })}
-                onOpenNewFolder={() => setUploadModalState({ open: true, tab: 'folder' })}
-                onDropUpload={handleDropUpload}
+                onOpenNewFolder={
+                  activeSection === 'files'
+                    ? () => setUploadModalState({ open: true, tab: 'folder' })
+                    : undefined
+                }
+                onDropUpload={activeSection === 'files' ? handleDropUpload : undefined}
                 onMoveFile={handleMoveFile}
                 onRenameFile={handleRenameFile}
+                onChangeColor={handleChangeColor}
               />
             </div>
           )}
 
           {activeSection === 'accounts' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex-1 min-h-0 flex flex-col space-y-4">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="text-xl font-bold text-slate-900">Connected Apps &amp; Accounts</h1>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -1354,65 +1475,96 @@ function DriveSphereWorkspace() {
                   {connectingAccount ? 'Connecting...' : 'Connect Google Account'}
                 </button>
               </div>
-              <AccountCards
-                accounts={accounts}
-                isLoading={accountsQuery.isLoading}
-                syncingAccountId={syncingAccountId}
-                onSyncAccount={handleSyncAccount}
-                onReconnectAccount={(email) => handleConnectAccount(email)}
-                onDisconnectAccount={(acc) => setDisconnectTarget(acc)}
-                onUpdateLabel={async (id, label) => {
-                  await api.updateAccount(id, { label: label || null });
-                  await invalidateWorkspaceData();
-                  pushToast('success', 'Account label updated.');
-                }}
-                onConnectNew={() => handleConnectAccount()}
-                onFilterByAccount={(accId) => {
-                  setSelectedAccountId(String(accId));
-                  setActiveSection('files');
-                  setBreadcrumbs([]);
-                  setPage(1);
-                }}
-              />
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+                <AccountCards
+                  accounts={accounts}
+                  isLoading={accountsQuery.isLoading}
+                  syncingAccountId={syncingAccountId}
+                  onSyncAccount={handleSyncAccount}
+                  onReconnectAccount={(email) => handleConnectAccount(email)}
+                  onDisconnectAccount={(acc) => setDisconnectTarget(acc)}
+                  onUpdateLabel={async (id, label) => {
+                    await api.updateAccount(id, { label: label || null });
+                    await invalidateWorkspaceData();
+                    pushToast('success', 'Account label updated.');
+                  }}
+                  onConnectNew={() => handleConnectAccount()}
+                  onFilterByAccount={(accId) => {
+                    setSelectedAccountId(String(accId));
+                    setActiveSection('files');
+                    setBreadcrumbs([]);
+                    setPage(1);
+                  }}
+                />
+              </div>
             </div>
           )}
 
           {activeSection === 'activity' && (
-            <div className="space-y-4">
-              <div>
+            <div className="flex-1 min-h-0 flex flex-col space-y-4">
+              <div className="shrink-0">
                 <h1 className="text-xl font-bold text-slate-900">Activity & Audit Logs</h1>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Recorded account connections, sync operations, file mutations, and permission changes
                 </p>
               </div>
-              <ActivityPanel
-                logs={activityQuery.data?.logs ?? []}
-                isLoading={activityQuery.isLoading}
-              />
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+                <ActivityPanel
+                  logs={activityQuery.data?.logs ?? []}
+                  isLoading={activityQuery.isLoading}
+                />
+              </div>
             </div>
           )}
 
-          {activeSection === 'settings' && (
-            <SettingsPanel
-              theme={theme}
-              onChangeTheme={handleChangeTheme}
-              defaultView={viewMode}
-              onChangeDefaultView={handleChangeDefaultView}
-              pageSize={pageSize}
-              onChangePageSize={handleChangePageSize}
-              inactivityMinutes={inactivityMinutes}
-              onUpdateInactivityMinutes={handleUpdateInactivityMinutes}
-              onSyncAll={handleSyncAll}
-              syncingAll={syncingAll}
-              hasAccounts={accounts.length > 0}
-              onUpdatePasscode={handleUpdatePasscode}
-              user={meQuery.data?.user ?? null}
-              onLogout={handleLogout}
-            />
-          )}
           </div>
         </main>
       </div>
+
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-[1px] p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl h-[min(88dvh,640px)] rounded-2xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
+              <h2 className="text-base font-semibold text-slate-900">Settings</h2>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+                aria-label="Close settings"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <SettingsPanel
+                theme={theme}
+                onChangeTheme={handleChangeTheme}
+                defaultView={viewMode}
+                onChangeDefaultView={handleChangeDefaultView}
+                pageSize={pageSize}
+                onChangePageSize={handleChangePageSize}
+                inactivityMinutes={inactivityMinutes}
+                onUpdateInactivityMinutes={handleUpdateInactivityMinutes}
+                onSyncAll={handleSyncAll}
+                syncingAll={syncingAll}
+                hasAccounts={accounts.length > 0}
+                onUpdatePasscode={handleUpdatePasscode}
+                user={meQuery.data?.user ?? null}
+                onLogout={handleLogout}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <UploadModal
         open={uploadModalState.open}
@@ -1444,11 +1596,11 @@ function DriveSphereWorkspace() {
 
       <ConfirmDialog
         open={Boolean(deleteFileTarget)}
-        title={deletePermanent ? 'Permanently Delete File?' : 'Move File to Google Drive Trash?'}
+        title={deletePermanent ? 'Permanently Delete File?' : 'Confirm to Delete?'}
         description={
           deleteFileTarget
             ? `Are you sure you want to ${
-                deletePermanent ? 'permanently delete' : 'move to Trash'
+                deletePermanent ? 'permanently delete' : 'move to Google Drive Trash'
               } "${deleteFileTarget.name}" from ${
                 deleteFileTarget.accountLabel || deleteFileTarget.accountEmail
               }?`
@@ -1456,10 +1608,14 @@ function DriveSphereWorkspace() {
         }
         confirmLabel={deletePermanent ? 'Delete Permanently' : 'Move to Trash'}
         loading={deletingFile}
+        dontAskAgainChecked={dontAskDeleteAgain}
+        onDontAskAgainChange={setDontAskDeleteAgain}
+        dontAskAgainLabel="Don't ask again"
         onConfirm={handleConfirmDeleteFile}
         onCancel={() => {
           setDeleteFileTarget(null);
           setDeletePermanent(false);
+          setDontAskDeleteAgain(false);
         }}
       />
 

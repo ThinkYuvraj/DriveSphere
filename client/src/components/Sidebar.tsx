@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  ChevronDown,
   Cloud,
   FolderOpen,
   FolderPlus,
   Home,
   Link2,
   Plus,
+  RefreshCw,
   Settings,
   Share2,
   Star,
@@ -36,6 +38,9 @@ interface SidebarProps {
   connectingAccount: boolean;
   onOpenUpload: () => void;
   onOpenNewFolder: () => void;
+  onOpenSettings: () => void;
+  onSyncAll: () => void;
+  syncingAll: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -47,7 +52,6 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
   { id: 'starred', label: 'Starred', icon: Star },
   { id: 'accounts', label: 'Connected apps', icon: Link2 },
   { id: 'activity', label: 'Activity', icon: Activity },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -60,10 +64,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   connectingAccount,
   onOpenUpload,
   onOpenNewFolder,
+  onOpenSettings,
+  onSyncAll,
+  syncingAll,
   mobileOpen,
   onCloseMobile,
 }) => {
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [drivesOpen, setDrivesOpen] = useState(false);
 
   const totalUsedBytes = accounts.reduce((sum, a) => sum + (a.quotaUsageBytes || 0), 0);
   const totalLimitBytes = accounts.reduce(
@@ -79,36 +87,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand Header */}
       <div className="flex items-center justify-between px-5 h-16 shrink-0">
         <div className="flex items-center gap-2.5">
-          <svg
-            viewBox="0 0 87.3 78"
-            className="h-7 w-7 shrink-0"
-            aria-hidden="true"
-          >
-            <path
-              d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"
-              fill="#0066da"
-            />
-            <path
-              d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z"
-              fill="#00ac47"
-            />
-            <path
-              d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"
-              fill="#ea4335"
-            />
-            <path
-              d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"
-              fill="#00832d"
-            />
-            <path
-              d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"
-              fill="#2684fc"
-            />
-            <path
-              d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"
-              fill="#ffba00"
-            />
-          </svg>
+          <img
+            src="/logo.png"
+            alt="DriveSphere logo"
+            className="h-8 w-8 rounded-lg object-contain shrink-0"
+          />
           <span className="font-display text-[21px] font-medium tracking-tight text-[#444746] whitespace-nowrap">
             DriveSphere
           </span>
@@ -218,14 +201,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </div>
 
-        {/* Connected Drives List */}
+        {/* Connected Drives Dropdown */}
         <div className="pt-3 border-t border-[#E1E3E1]">
-          <div className="flex items-center justify-between px-4 mb-1.5">
+          <button
+            type="button"
+            onClick={() => setDrivesOpen((v) => !v)}
+            aria-expanded={drivesOpen}
+            className="w-full flex items-center justify-between px-4 py-1.5 mb-1 rounded-full hover:bg-[#E9EEF6]/70 transition-colors"
+          >
             <span className="text-xs font-medium text-[#444746]">Connected Drives</span>
-            <span className="font-mono-num text-xs text-[#747775]">{accounts.length}</span>
-          </div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono-num text-xs text-[#747775]">{accounts.length}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-[#747775] transition-transform duration-200 ${
+                  drivesOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
 
-          <div className="space-y-0.5">
+          {drivesOpen && (
+            <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => {
@@ -276,46 +272,76 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                   </div>
                   <span className="font-mono-num text-[11px] text-[#747775] shrink-0">
-                    {formatBytes(acc.quotaUsageBytes, 0)}
+                    {formatBytes(acc.quotaUsageBytes, 2)}
                   </span>
                 </button>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       </nav>
 
-      {/* Google Drive Style Storage Bar */}
-      <div className="px-4 py-4 space-y-2.5 shrink-0">
-        <div className="space-y-1.5 px-1">
-          <div className="flex items-center gap-2 text-xs text-[#444746]">
-            <Cloud className="h-4 w-4 text-[#444746]" />
-            <span className="font-medium">Storage</span>
+      {/* Compact Storage & Quick Actions Card */}
+      <div className="px-3 pb-3 pt-1 shrink-0">
+        <div className="rounded-2xl bg-white border border-[#E1E3E1] p-3 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-[#1F1F1F] font-medium">
+              <Cloud className="h-4 w-4 text-[#444746]" />
+              <span>Storage</span>
+            </div>
+            <span className="font-mono-num text-[11px] text-[#444746] truncate">
+              {accounts.length === 0
+                ? '0 B'
+                : hasUnlimited
+                ? `${formatBytes(totalUsedBytes, 2)} (Unlimited)`
+                : `${formatBytes(totalUsedBytes, 2)} / ${formatBytes(totalLimitBytes, 2)}`}
+            </span>
           </div>
+
           <div className="h-1.5 w-full rounded-full bg-[#E1E3E1] overflow-hidden">
             <div
               className="h-full rounded-full bg-[#0B57D0] transition-all"
               style={{ width: `${Math.max(accounts.length > 0 ? 4 : 0, usagePercent)}%` }}
             />
           </div>
-          <div className="text-[11px] text-[#444746]">
-            {accounts.length === 0
-              ? 'No drives connected'
-              : hasUnlimited
-              ? `${formatBytes(totalUsedBytes, 1)} used (Unlimited)`
-              : `${formatBytes(totalUsedBytes, 1)} of ${formatBytes(totalLimitBytes, 0)} used`}
+
+          <div className="flex items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={onConnectAccount}
+              disabled={connectingAccount}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium text-[#0B57D0] border border-[#747775]/40 hover:bg-[#E9EEF6] rounded-full transition-colors disabled:opacity-60 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>{connectingAccount ? 'Connecting...' : 'Add account'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSyncAll}
+              disabled={accounts.length === 0 || syncingAll}
+              title="Sync all connected accounts"
+              aria-label="Sync all connected accounts"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-[#747775]/40 text-[#444746] hover:text-[#0B57D0] hover:bg-[#E9EEF6] transition-colors disabled:opacity-45 shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin text-[#0B57D0]' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSettings();
+                onCloseMobile();
+              }}
+              title="Settings"
+              aria-label="Open settings"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-[#747775]/40 text-[#444746] hover:text-[#1F1F1F] hover:bg-[#E9EEF6] transition-colors shrink-0"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={onConnectAccount}
-          disabled={connectingAccount}
-          className="w-full flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-[#0B57D0] border border-[#747775]/40 hover:bg-[#E9EEF6] rounded-full transition-colors disabled:opacity-60 whitespace-nowrap"
-        >
-          <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>{connectingAccount ? 'Connecting...' : 'Add Google Account'}</span>
-        </button>
       </div>
     </div>
   );

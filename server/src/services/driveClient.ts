@@ -163,6 +163,13 @@ export async function driveFetch(
     } catch {
       // Ignore non-JSON error body
     }
+    if (response.status === 401) {
+      throw new DriveApiError(
+        'Google Drive session expired. Please reconnect your Google account.',
+        401,
+        'TOKEN_EXPIRED'
+      );
+    }
     throw new DriveApiError(message, response.status, code);
   }
 
@@ -218,12 +225,13 @@ const FILE_FIELDS =
 export async function listDriveFilesPage(
   accessToken: string,
   pageToken?: string,
-  pageSize = 100
+  pageSize = 100,
+  queryOverride?: string
 ): Promise<{ files: DriveApiFile[]; nextPageToken?: string }> {
   const params = new URLSearchParams({
     pageSize: String(pageSize),
     fields: `nextPageToken,files(${FILE_FIELDS})`,
-    q: 'trashed = false',
+    q: queryOverride || 'trashed = false',
     orderBy: 'modifiedTime desc',
     supportsAllDrives: 'true',
     includeItemsFromAllDrives: 'true',
@@ -346,11 +354,13 @@ export async function uploadDriveFileMultipart(
 export async function downloadDriveFileBuffer(
   accessToken: string,
   driveFileId: string,
-  mimeType: string
+  mimeType: string,
+  exportMimeOverride?: string
 ): Promise<{ buffer: Buffer; contentType: string; extension: string }> {
   const exportInfo = getWorkspaceExportMime(mimeType);
-  if (exportInfo) {
-    const params = new URLSearchParams({ mimeType: exportInfo.exportMime });
+  const targetExportMime = exportMimeOverride || exportInfo?.exportMime;
+  if (exportInfo && targetExportMime) {
+    const params = new URLSearchParams({ mimeType: targetExportMime });
     const res = await driveFetch(
       `${DRIVE_API_BASE}/files/${encodeURIComponent(driveFileId)}/export?${params}`,
       accessToken
@@ -358,8 +368,8 @@ export async function downloadDriveFileBuffer(
     const arr = await res.arrayBuffer();
     return {
       buffer: Buffer.from(arr),
-      contentType: exportInfo.exportMime,
-      extension: exportInfo.ext,
+      contentType: targetExportMime,
+      extension: exportMimeOverride ? '' : exportInfo.ext,
     };
   }
 

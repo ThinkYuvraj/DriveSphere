@@ -3,6 +3,13 @@ import { getFreshIdToken } from './firebase.ts';
 const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL || '').replace(/\/+$/, '');
 const apiUrl = (path: string) => `${API_BASE}${path}`;
 
+export interface UserPreferences {
+  theme: 'light' | 'dark' | 'high-contrast' | 'system';
+  defaultView: 'list' | 'grid';
+  pageSize: number;
+  inactivityMinutes: number;
+}
+
 export interface UserProfile {
   id: number;
   uid: string;
@@ -11,6 +18,7 @@ export interface UserProfile {
   avatarUrl: string | null;
   role: string;
   hasPasscode: boolean;
+  preferences?: UserPreferences;
   createdAt: string;
 }
 
@@ -78,6 +86,7 @@ export interface DriveFileItem {
   thumbnailLink: string | null;
   ownerEmail: string | null;
   permissionsSummary: DrivePermission[] | null;
+  folderColor?: string | null;
   driveCreatedTime: string | null;
   driveModifiedTime: string | null;
   accountEmail: string;
@@ -144,6 +153,7 @@ export interface ActivityLogItem {
   targetId: string | null;
   targetName: string | null;
   details: Record<string, unknown> | null;
+  ipAddress?: string | null;
   createdAt: string;
 }
 
@@ -247,6 +257,12 @@ export const api = {
   },
 
   getMe: () => apiRequest<{ user: UserProfile }>('/api/me'),
+
+  updatePreferences: (payload: Partial<UserPreferences>) =>
+    apiRequest<{ preferences: UserPreferences }>('/api/me/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
 
   updatePasscode: (payload: { passcode: string; currentPasscode?: string }) =>
     apiRequest<{ updated: boolean }>('/api/security/passcode', {
@@ -362,12 +378,27 @@ export const api = {
     URL.revokeObjectURL(url);
   },
 
+  fetchFileBlobUrl: async (fileId: number): Promise<string> => {
+    const auth = await authHeaders();
+    const res = await fetch(apiUrl(`/api/files/${fileId}/download`), {
+      headers: { Authorization: auth.Authorization },
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error || 'Failed to load media stream');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
   previewFile: (fileId: number) =>
     apiRequest<{
-      previewType: 'metadata' | 'text' | 'dataUrl';
+      previewType: 'metadata' | 'text' | 'dataUrl' | 'media';
+      mediaKind?: 'video' | 'audio' | 'image' | 'pdf';
       textContent?: string;
       dataUrl?: string;
       mimeType?: string;
+      extension?: string;
       file: DriveFileItem;
     }>(`/api/files/${fileId}/preview`),
 
@@ -378,6 +409,7 @@ export const api = {
       starred?: boolean;
       addParentId?: string;
       removeParentId?: string;
+      folderColor?: string | null;
     }
   ) =>
     apiRequest<{ file: unknown }>(`/api/files/${fileId}`, {

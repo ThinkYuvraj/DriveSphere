@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
 import {
   Clock,
+  Contrast,
+  FolderCog,
   KeyRound,
   LayoutGrid,
   List,
   LogOut,
   Monitor,
   Moon,
+  Palette,
   RefreshCw,
   ShieldCheck,
   Sun,
+  User,
 } from 'lucide-react';
 import type { UserProfile } from '../lib/api.ts';
 
-export type ThemeMode = 'light' | 'dark' | 'system';
+export type ThemeMode = 'light' | 'dark' | 'high-contrast' | 'system';
+type SettingsTab = 'appearance' | 'explorer' | 'security' | 'passcode' | 'account';
 
 interface SettingsPanelProps {
   theme: ThemeMode;
@@ -58,6 +63,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   user,
   onLogout,
 }) => {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [selectedTimeout, setSelectedTimeout] = useState<number>(inactivityMinutes);
   const [customMinutes, setCustomMinutes] = useState<string>(
     inactivityMinutes > 0 && !TIMEOUT_PRESETS.some((p) => p.value === inactivityMinutes)
@@ -92,55 +98,87 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const SETTINGS_TABS: Array<{
+    id: SettingsTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'appearance', label: 'Appearance', icon: Palette },
+    { id: 'explorer', label: 'Explorer & Sync', icon: FolderCog },
+    { id: 'security', label: 'Inactivity Timeout', icon: Clock },
+    { id: 'passcode', label: 'Workspace Passcode', icon: KeyRound },
+    { id: 'account', label: 'Account', icon: User },
+  ];
+
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-xl font-semibold text-[#1F1F1F]">Settings</h1>
-        <p className="text-xs text-[#444746] mt-0.5">
-          Customize appearance, file explorer layout, sync preferences, and workspace security.
-        </p>
-      </div>
+    <div className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
+      {/* Dedicated Settings Sidebar */}
+      <aside className="sm:w-52 shrink-0 border-b sm:border-b-0 sm:border-r border-[#E1E3E1] bg-[#F8FAFD] p-2.5 sm:p-3 flex sm:flex-col gap-1 overflow-x-auto">
+        {SETTINGS_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#C2E7FF] text-[#001D35]'
+                  : 'text-[#444746] hover:bg-[#E9EEF6]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </aside>
 
-      {/* Appearance / Dark Mode */}
-      <section className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-[#1F1F1F]">Appearance</h2>
-          <p className="text-xs text-[#444746] mt-0.5">
-            Choose Light, Dark, or follow your device&apos;s system theme.
-          </p>
-        </div>
+      {/* Settings Content Pane */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
+        {activeTab === 'appearance' && (
+          <section className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#1F1F1F]">Appearance</h2>
+              <p className="text-xs text-[#444746] mt-0.5">
+                Choose Light, Dark, High Contrast (pure black), or follow your device&apos;s system theme.
+              </p>
+            </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          {(
-            [
-              { id: 'light', label: 'Light', icon: Sun },
-              { id: 'dark', label: 'Dark', icon: Moon },
-              { id: 'system', label: 'System', icon: Monitor },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = theme === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onChangeTheme(item.id)}
-                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[#C2E7FF] border-transparent text-[#001D35]'
-                    : 'bg-[#F8FAFD] border-[#E1E3E1] text-[#444746] hover:bg-[#F0F4F9]'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {(
+                [
+                  { id: 'light', label: 'Light', icon: Sun },
+                  { id: 'dark', label: 'Dark', icon: Moon },
+                  { id: 'high-contrast', label: 'High Contrast', icon: Contrast },
+                  { id: 'system', label: 'System', icon: Monitor },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = theme === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onChangeTheme(item.id)}
+                    className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[#C2E7FF] border-transparent text-[#001D35]'
+                        : 'bg-[#F8FAFD] border-[#E1E3E1] text-[#444746] hover:bg-[#F0F4F9]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-      {/* Explorer & Sync Preferences */}
-      <section className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-5">
+        {activeTab === 'explorer' && (
+          <section className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-5">
         <div>
           <h2 className="text-sm font-semibold text-[#1F1F1F]">File Explorer &amp; Sync</h2>
           <p className="text-xs text-[#444746] mt-0.5">
@@ -212,13 +250,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <span>{syncingAll ? 'Syncing...' : 'Sync All Drives'}</span>
           </button>
         </div>
-      </section>
+          </section>
+        )}
 
-      {/* Inactivity Timeout */}
-      <form
-        onSubmit={handleSaveTimeout}
-        className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-5"
-      >
+        {activeTab === 'security' && (
+          <form
+            onSubmit={handleSaveTimeout}
+            className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-5"
+          >
         <div className="flex items-start gap-3">
           <div className="h-9 w-9 rounded-xl bg-[#E8F0FE] text-[#0B57D0] flex items-center justify-center shrink-0">
             <Clock className="h-4 w-4" />
@@ -285,12 +324,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </button>
         </div>
       </form>
+        )}
 
-      {/* Workspace Passcode */}
-      <form
-        onSubmit={handleSavePasscode}
-        className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-4"
-      >
+        {activeTab === 'passcode' && (
+          <form
+            onSubmit={handleSavePasscode}
+            className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 space-y-4"
+          >
         <div className="flex items-start gap-3">
           <div className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <KeyRound className="h-4 w-4" />
@@ -349,28 +389,31 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </button>
         </div>
       </form>
+        )}
 
-      {/* Active Session */}
-      <div className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-4 w-4" />
+        {activeTab === 'account' && (
+          <div className="rounded-2xl border border-[#E1E3E1] bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#1F1F1F]">Active Session</h2>
+                <p className="text-xs text-[#444746] mt-0.5">
+                  Signed in as <strong className="text-[#1F1F1F]">{user?.email || 'Authenticated User'}</strong>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#B3261E] bg-[#FCE8E6] hover:bg-[#F9DEDC] rounded-full transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out Now</span>
+            </button>
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-[#1F1F1F]">Active Session</h2>
-            <p className="text-xs text-[#444746] mt-0.5">
-              Signed in as <strong className="text-[#1F1F1F]">{user?.email || 'Authenticated User'}</strong>
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onLogout}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#B3261E] bg-[#FCE8E6] hover:bg-[#F9DEDC] rounded-full transition-colors"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>Sign Out Now</span>
-        </button>
+        )}
       </div>
     </div>
   );

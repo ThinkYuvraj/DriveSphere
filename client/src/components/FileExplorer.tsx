@@ -34,6 +34,7 @@ export interface BreadcrumbItem {
 }
 
 interface FileExplorerProps {
+  sectionMode?: 'files' | 'starred' | 'shared';
   files: DriveFileItem[];
   pagination: { page: number; limit: number; total: number; totalPages: number } | undefined;
   isLoading: boolean;
@@ -60,7 +61,19 @@ interface FileExplorerProps {
   onDropUpload?: (files: File[], targetFolder?: DriveFileItem) => Promise<void> | void;
   onMoveFile?: (file: DriveFileItem, targetFolder: DriveFileItem) => Promise<void> | void;
   onRenameFile?: (file: DriveFileItem, newName: string) => Promise<void> | void;
+  onChangeColor?: (file: DriveFileItem, color: string | null) => Promise<void> | void;
 }
+
+const FOLDER_COLORS = [
+  { hex: '#EA4335', label: 'Red' },
+  { hex: '#FBBC04', label: 'Yellow' },
+  { hex: '#34A853', label: 'Green' },
+  { hex: '#4285F4', label: 'Blue' },
+  { hex: '#A142F4', label: 'Purple' },
+  { hex: '#F439A0', label: 'Pink' },
+  { hex: '#24C1E0', label: 'Teal' },
+  { hex: '#FA7B17', label: 'Orange' },
+];
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -73,10 +86,19 @@ const CATEGORIES = [
   { id: 'video', label: 'Videos' },
 ];
 
-export function renderCategoryIcon(category: string, className = 'h-4 w-4') {
+export function renderCategoryIcon(
+  category: string,
+  className = 'h-4 w-4',
+  customColor?: string | null
+) {
   switch (category) {
     case 'folder':
-      return <Folder className={`${className} text-[#5F6368] fill-[#5F6368]`} />;
+      return (
+        <Folder
+          className={`${className} ${customColor ? '' : 'text-[#5F6368] fill-[#5F6368]'}`}
+          style={customColor ? { color: customColor, fill: customColor } : undefined}
+        />
+      );
     case 'document':
       return <FileText className={`${className} text-[#4285F4]`} />;
     case 'spreadsheet':
@@ -99,6 +121,7 @@ export function renderCategoryIcon(category: string, className = 'h-4 w-4') {
 }
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
+  sectionMode = 'files',
   files,
   pagination,
   isLoading,
@@ -125,6 +148,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   onDropUpload,
   onMoveFile,
   onRenameFile,
+  onChangeColor,
 }) => {
   const [selectedFileId, setSelectedFileId] = useState<number | null>(null);
   const [draggingFile, setDraggingFile] = useState<DriveFileItem | null>(null);
@@ -164,7 +188,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   };
 
   const handleContainerDragOver = (e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes('Files')) {
+    if (!onDropUpload) return;
+    if (Array.from(e.dataTransfer.types).includes('Files')) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       if (!isExternalDragOver) setIsExternalDragOver(true);
@@ -181,20 +206,19 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const handleContainerDrop = async (e: React.DragEvent) => {
     setIsExternalDragOver(false);
     setDropTargetFolderId(null);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    if (onDropUpload && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       e.preventDefault();
       e.stopPropagation();
       const dropped = Array.from(e.dataTransfer.files);
-      if (onDropUpload) {
-        await onDropUpload(dropped);
-      }
+      await onDropUpload(dropped);
     }
     setDraggingFile(null);
   };
 
   const handleFolderDragOver = (e: React.DragEvent, folder: DriveFileItem) => {
     if (draggingFile && draggingFile.id === folder.id) return;
-    if (e.dataTransfer.types.includes('Files') || draggingFile) {
+    const isExternal = Boolean(onDropUpload) && Array.from(e.dataTransfer.types).includes('Files');
+    if (isExternal || draggingFile) {
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = draggingFile ? 'move' : 'copy';
@@ -208,11 +232,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     setDropTargetFolderId(null);
     setIsExternalDragOver(false);
 
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    if (onDropUpload && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const dropped = Array.from(e.dataTransfer.files);
-      if (onDropUpload) {
-        await onDropUpload(dropped, folder);
-      }
+      await onDropUpload(dropped, folder);
       return;
     }
 
@@ -246,7 +268,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   return (
     <section
-      className="relative bg-white overflow-hidden rounded-xl"
+      className="relative bg-white overflow-hidden rounded-xl flex-1 min-h-0 flex flex-col"
       onDragOver={handleContainerDragOver}
       onDragLeave={handleContainerDragLeave}
       onDrop={handleContainerDrop}
@@ -270,7 +292,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       )}
 
-      <div className="pb-4 space-y-3">
+      <div className="pb-4 space-y-3 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Folder breadcrumbs" className="flex items-center gap-1 text-base min-w-0">
             <button
@@ -398,6 +420,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto">
       {isLoading ? (
         <div className="divide-y divide-[#E1E3E1]">
           {[0, 1, 2, 3, 4, 5].map((row) => (
@@ -412,29 +435,47 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           ))}
         </div>
       ) : files.length === 0 ? (
-        <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-dashed border-[#C4C7C5]">
-          <UploadCloud className="h-12 w-12 text-[#0B57D0]/60 mx-auto mb-3" />
-          <p className="text-sm font-medium text-[#1F1F1F]">
-            Drop files here or click Upload
-          </p>
-          <p className="mt-1 text-xs text-[#444746]">
-            Connect a Google Drive account, drag & drop files, or adjust your filters.
-          </p>
-          {accounts.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenUpload}
-              className="mt-4 px-5 py-2 text-xs font-medium text-white bg-[#0B57D0] hover:bg-[#0842A0] rounded-full transition-colors"
-            >
-              Upload File
-            </button>
-          )}
-        </div>
+        sectionMode === 'starred' ? (
+          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+            <Star className="h-10 w-10 text-[#F4B400] mx-auto mb-3" />
+            <p className="text-sm font-medium text-[#1F1F1F]">No starred files yet</p>
+            <p className="mt-1 text-xs text-[#444746]">
+              Star any file or folder in My Drive to find it quickly here.
+            </p>
+          </div>
+        ) : sectionMode === 'shared' ? (
+          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+            <Share2 className="h-10 w-10 text-[#0B57D0]/70 mx-auto mb-3" />
+            <p className="text-sm font-medium text-[#1F1F1F]">No shared files found</p>
+            <p className="mt-1 text-xs text-[#444746]">
+              Files shared across your connected Google Drive accounts will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-dashed border-[#C4C7C5]">
+            <UploadCloud className="h-12 w-12 text-[#0B57D0]/60 mx-auto mb-3" />
+            <p className="text-sm font-medium text-[#1F1F1F]">
+              Drop files here or click Upload
+            </p>
+            <p className="mt-1 text-xs text-[#444746]">
+              Connect a Google Drive account, drag &amp; drop files, or adjust your filters.
+            </p>
+            {accounts.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenUpload}
+                className="mt-4 px-5 py-2 text-xs font-medium text-white bg-[#0B57D0] hover:bg-[#0842A0] rounded-full transition-colors"
+              >
+                Upload File
+              </button>
+            )}
+          </div>
+        )
       ) : viewMode === 'list' ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#E1E3E1] text-xs font-medium text-[#444746]">
+              <tr className="sticky top-0 z-10 bg-white border-b border-[#E1E3E1] text-xs font-medium text-[#444746]">
                 <th className="py-2.5 pl-3 pr-3 font-medium">Name</th>
                 <th className="hidden sm:table-cell py-2.5 px-3 font-medium">Account</th>
                 <th className="hidden md:table-cell py-2.5 px-3 font-medium">Type</th>
@@ -484,7 +525,11 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     <td className="py-2.5 pl-3 pr-3 max-w-[200px] sm:max-w-xs">
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="shrink-0">
-                          {renderCategoryIcon(file.fileCategory, 'h-5 w-5 sm:h-[18px] sm:w-[18px]')}
+                          {renderCategoryIcon(
+                            file.fileCategory,
+                            'h-5 w-5 sm:h-[18px] sm:w-[18px]',
+                            file.folderColor
+                          )}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -499,10 +544,18 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                               {file.name}
                             </button>
                             {file.shared && (
-                              <Share2
-                                className="h-3.5 w-3.5 text-[#5F6368] shrink-0"
-                                aria-label="Shared file"
-                              />
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onPreviewFile(file);
+                                }}
+                                title="Shared — click to manage sharing & permissions"
+                                aria-label="Manage sharing permissions"
+                                className="p-0.5 rounded text-[#5F6368] hover:text-[#0B57D0] hover:bg-[#E9EEF6] transition-colors shrink-0"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                              </button>
                             )}
                           </div>
                           <div className="sm:hidden mt-0.5 flex items-center gap-1.5 text-[11px] text-[#444746] truncate">
@@ -646,7 +699,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     className="flex items-center gap-2.5 min-w-0 text-left flex-1"
                   >
                     <div className="h-9 w-9 rounded-lg bg-white flex items-center justify-center shrink-0">
-                      {renderCategoryIcon(file.fileCategory, 'h-5 w-5')}
+                      {renderCategoryIcon(file.fileCategory, 'h-5 w-5', file.folderColor)}
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-[#1F1F1F] truncate">
@@ -713,9 +766,10 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           })}
         </div>
       )}
+      </div>
 
       {pagination && pagination.total > 0 && (
-        <div className="pt-4 mt-2 border-t border-[#E1E3E1] flex items-center justify-between gap-4 text-xs text-[#444746]">
+        <div className="pt-3 mt-2 border-t border-[#E1E3E1] flex items-center justify-between gap-4 text-xs text-[#444746] shrink-0">
           <div className="font-mono-num">
             Page {pagination.page} of {pagination.totalPages} · {pagination.total} items
           </div>
@@ -838,6 +892,47 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               <ExternalLink className="h-4 w-4 text-[#444746]" />
               <span>Open in Google Drive</span>
             </a>
+          )}
+
+          {contextMenu.file.fileCategory === 'folder' && onChangeColor && (
+            <div className="px-4 py-2 border-t border-[#E1E3E1] mt-1">
+              <div className="text-[11px] font-medium text-[#5F6368] mb-2">Folder color</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = contextMenu.file;
+                    setContextMenu(null);
+                    void onChangeColor(target, null);
+                  }}
+                  title="Default"
+                  aria-label="Default folder color"
+                  className={`h-5 w-5 rounded-full bg-[#5F6368] border-2 transition-transform hover:scale-110 ${
+                    !contextMenu.file.folderColor ? 'border-slate-900 ring-1 ring-slate-400' : 'border-transparent'
+                  }`}
+                />
+                {FOLDER_COLORS.map((c) => {
+                  const active = contextMenu.file.folderColor?.toLowerCase() === c.hex.toLowerCase();
+                  return (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => {
+                        const target = contextMenu.file;
+                        setContextMenu(null);
+                        void onChangeColor(target, c.hex);
+                      }}
+                      title={c.label}
+                      aria-label={`Set folder color ${c.label}`}
+                      className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 ${
+                        active ? 'border-slate-900 ring-1 ring-slate-400' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           <div className="my-1 border-t border-[#E1E3E1]" />

@@ -25,6 +25,20 @@
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
+  .recharts-wrapper,
+  .recharts-wrapper svg {
+    outline: none !important;
+  }
 }
 
 @media (max-width: 767px) {
@@ -39,13 +53,33 @@ html.dark {
   color-scheme: dark;
 }
 
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: background-color 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    fill 450ms cubic-bezier(0.4, 0, 0.2, 1),
+    stroke 450ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 html.dark body {
   background-color: #131314;
   color: #e3e3e3;
 }
 
 html.dark .bg-\[\#F8FAFD\],
-html.dark .bg-slate-50 {
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/50 {
   background-color: #131314 !important;
 }
 
@@ -60,10 +94,15 @@ html.dark .bg-slate-100 {
 }
 
 html.dark .hover\:bg-\[\#F0F4F9\]:hover,
+html.dark .hover\:bg-\[\#F0F4F9\]\/60:hover,
 html.dark .hover\:bg-\[\#E9EEF6\]:hover,
+html.dark .hover\:bg-\[\#E9EEF6\]\/70:hover,
 html.dark .hover\:bg-\[\#EDF2FA\]:hover,
 html.dark .hover\:bg-slate-100:hover,
-html.dark .hover\:bg-slate-50:hover {
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-50\/90:hover {
   background-color: #303134 !important;
 }
 
@@ -73,13 +112,16 @@ html.dark .bg-\[\#C2E7FF\] {
 }
 
 html.dark .text-\[\#1F1F1F\],
-html.dark .text-slate-900 {
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
   color: #e3e3e3 !important;
 }
 
 html.dark .text-\[\#444746\],
+html.dark .text-slate-700,
 html.dark .text-slate-600,
-html.dark .text-slate-500 {
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
   color: #c4c7c5 !important;
 }
 
@@ -89,7 +131,9 @@ html.dark .text-\[\#001D35\] {
 
 html.dark .border-\[\#E1E3E1\],
 html.dark .border-slate-200,
-html.dark .border-slate-100 {
+html.dark .border-slate-100,
+html.dark .divide-slate-200 > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child) {
   border-color: #3c4043 !important;
 }
 
@@ -97,6 +141,75 @@ html.dark input,
 html.dark select,
 html.dark textarea {
   color: #e3e3e3;
+}
+
+/* Pure Black High Contrast Mode */
+html.high-contrast body {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.high-contrast .bg-\[\#F8FAFD\],
+html.high-contrast .bg-slate-50,
+html.high-contrast .bg-slate-50\/70,
+html.high-contrast .bg-slate-50\/50 {
+  background-color: #000000 !important;
+}
+
+html.high-contrast .bg-white {
+  background-color: #050505 !important;
+}
+
+html.high-contrast .bg-slate-900\/45,
+html.high-contrast .bg-slate-900\/40 {
+  background-color: rgba(0, 0, 0, 0.72) !important;
+}
+
+html.high-contrast .bg-\[\#F0F4F9\],
+html.high-contrast .bg-\[\#E9EEF6\],
+html.high-contrast .bg-slate-100 {
+  background-color: #161616 !important;
+}
+
+html.high-contrast .hover\:bg-\[\#F0F4F9\]:hover,
+html.high-contrast .hover\:bg-\[\#F0F4F9\]\/60:hover,
+html.high-contrast .hover\:bg-\[\#E9EEF6\]:hover,
+html.high-contrast .hover\:bg-\[\#E9EEF6\]\/70:hover,
+html.high-contrast .hover\:bg-\[\#EDF2FA\]:hover,
+html.high-contrast .hover\:bg-slate-100:hover,
+html.high-contrast .hover\:bg-slate-50:hover,
+html.high-contrast .hover\:bg-slate-50\/70:hover,
+html.high-contrast .hover\:bg-slate-50\/80:hover,
+html.high-contrast .hover\:bg-slate-50\/90:hover {
+  background-color: #242424 !important;
+}
+
+html.high-contrast .bg-\[\#C2E7FF\] {
+  background-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+html.high-contrast .text-\[\#1F1F1F\],
+html.high-contrast .text-slate-900,
+html.high-contrast .text-slate-800,
+html.high-contrast .text-\[\#444746\],
+html.high-contrast .text-slate-700,
+html.high-contrast .text-slate-600 {
+  color: #ffffff !important;
+}
+
+html.high-contrast .text-slate-500,
+html.high-contrast .text-slate-400,
+html.high-contrast .text-\[\#747775\] {
+  color: #d4d4d8 !important;
+}
+
+html.high-contrast .border-\[\#E1E3E1\],
+html.high-contrast .border-slate-200,
+html.high-contrast .border-slate-100,
+html.high-contrast .divide-slate-200 > :not(:last-child),
+html.high-contrast .divide-slate-100 > :not(:last-child) {
+  border-color: #52525b !important;
 }
 
 .gsi-material-button {

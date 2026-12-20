@@ -76,7 +76,7 @@ router.get('/activity', async (req: AuthRequest, res) => {
     const userId = req.dbUser!.id;
     const limit = Math.min(100, Math.max(10, Number(req.query.limit) || 30));
     const logs = await ActivityLogModel.find({ userId })
-      .select('id accountId action targetType targetId targetName details createdAt')
+      .select('id accountId action targetType targetId targetName details ipAddress createdAt')
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();

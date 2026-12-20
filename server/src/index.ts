@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { connectMongo, mongoose } from './db/index.ts';
-import { UserModel } from './db/schema.ts';
+import { ActivityLogModel, UserModel } from './db/schema.ts';
 import { requireAuth, type AuthRequest } from './middleware/auth.ts';
 import {
   apiRateLimiter,
@@ -54,12 +54,39 @@ export function createApp() {
     try {
       const userId = req.dbUser!.id;
       const u = await UserModel.findOne({ id: userId })
-        .select('id uid email displayName avatarUrl role passwordHash createdAt')
+        .select('id uid email displayName avatarUrl role passwordHash preferences createdAt')
         .lean();
 
       if (!u) {
         res.status(404).json({ error: 'User not found' });
         return;
+      }
+
+      const clientIp =
+        (typeof req.headers['x-forwarded-for'] === 'string'
+          ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
+          : null) ||
+        req.ip ||
+        null;
+
+      const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000);
+      const recentSession = await ActivityLogModel.findOne({
+        userId,
+        action: { $in: ['auth.session', 'auth.logged_in', 'auth.registered'] },
+        ipAddress: clientIp,
+        createdAt: { $gte: thirtyMinsAgo },
+      })
+        .select('id')
+        .lean();
+
+      if (!recentSession) {
+        await logActivity({
+          userId,
+          action: 'auth.session',
+          targetType: 'security',
+          targetName: u.email,
+          ipAddress: clientIp,
+        });
       }
 
       res.json({
@@ -71,6 +98,12 @@ export function createApp() {
           avatarUrl: u.avatarUrl,
           role: u.role,
           hasPasscode: Boolean(u.passwordHash),
+          preferences: u.preferences ?? {
+            theme: 'light',
+            defaultView: 'list',
+            pageSize: 25,
+            inactivityMinutes: 15,
+          },
           createdAt: u.createdAt,
         },
       });
@@ -79,6 +112,43 @@ export function createApp() {
       res.status(500).json({ error: 'Failed to load profile' });
     }
   });
+
+  const preferencesSchema = z.object({
+    theme: z.enum(['light', 'dark', 'high-contrast', 'system']).optional(),
+    defaultView: z.enum(['list', 'grid']).optional(),
+    pageSize: z.number().int().min(10).max(100).optional(),
+    inactivityMinutes: z.number().int().min(0).max(240).optional(),
+  });
+
+  app.patch(
+    '/api/me/preferences',
+    requireAuth,
+    validateBody(preferencesSchema),
+    async (req: AuthRequest, res) => {
+      try {
+        const userId = req.dbUser!.id;
+        const body = req.body as z.infer<typeof preferencesSchema>;
+        const updates: Record<string, unknown> = {};
+        if (body.theme !== undefined) updates['preferences.theme'] = body.theme;
+        if (body.defaultView !== undefined) updates['preferences.defaultView'] = body.defaultView;
+        if (body.pageSize !== undefined) updates['preferences.pageSize'] = body.pageSize;
+        if (body.inactivityMinutes !== undefined) {
+          updates['preferences.inactivityMinutes'] = body.inactivityMinutes;
+        }
+
+        const updated = await UserModel.findOneAndUpdate(
+          { id: userId },
+          { $set: updates },
+          { returnDocument: 'after', projection: 'preferences' }
+        ).lean();
+
+        res.json({ preferences: updated?.preferences });
+      } catch (error) {
+        console.error('Update preferences error:', error);
+        res.status(500).json({ error: 'Failed to save preferences' });
+      }
+    }
+  );
 
   const passcodeSchema = z.object({
     passcode: z.string().min(6, 'Passcode must be at least 6 characters').max(64),

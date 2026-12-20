@@ -13,9 +13,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({ type, onBack }) => {
     <div className="min-h-[100dvh] bg-[#F8FAFD] text-[#1F1F1F] flex flex-col">
       <header className="h-16 px-4 sm:px-6 bg-white border-b border-[#E1E3E1] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B57D0] text-white">
-            <HardDrive className="h-4 w-4" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="DriveSphere logo"
+            className="h-8 w-8 rounded-lg object-contain shrink-0"
+          />
           <span className="font-display text-lg font-bold tracking-tight text-[#1F1F1F]">
             DriveSphere
           </span>

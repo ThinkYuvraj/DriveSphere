@@ -27,7 +27,7 @@ function startProcess(name, args) {
   return child;
 }
 
-const serverProc = startProcess('server', ['tsx', 'server/src/index.ts']);
+const serverProc = startProcess('server', ['tsx', 'watch', 'server/src/index.ts']);
 const clientProc = startProcess('client', ['vite', '--config', 'client/vite.config.ts']);
 
 function shutdown(signal) {

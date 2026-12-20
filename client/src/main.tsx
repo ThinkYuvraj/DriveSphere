@@ -46,7 +46,16 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
-createRoot(document.getElementById('root')!).render(
+const rootEl = document.getElementById('root') as HTMLElement & {
+  __driveSphereRoot?: ReturnType<typeof createRoot>;
+};
+
+if (!rootEl.__driveSphereRoot) {
+  rootEl.innerHTML = '';
+  rootEl.__driveSphereRoot = createRoot(rootEl);
+}
+
+rootEl.__driveSphereRoot.render(
   <AppErrorBoundary>
     <App />
   </AppErrorBoundary>

@@ -12,6 +12,7 @@ import {
   deleteDriveFilePermanent,
   downloadDriveFileBuffer,
   DriveApiError,
+  listDriveFilesPage,
   updateDriveFileMetadata,
   uploadDriveFileMultipart,
 } from '../services/driveClient.ts';
@@ -19,6 +20,7 @@ import {
   refreshAccountQuota,
   resolveValidAccessToken,
   upsertDriveFileRecord,
+  upsertDriveFilesBatch,
 } from '../services/syncEngine.ts';
 import { logActivity } from '../services/auditLogger.ts';
 
@@ -39,6 +41,7 @@ const updateFileSchema = z.object({
   starred: z.boolean().optional(),
   addParentId: z.string().trim().min(1).optional(),
   removeParentId: z.string().trim().min(1).optional(),
+  folderColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
 });
 
 const copyFileSchema = z.object({
@@ -94,7 +97,7 @@ router.get('/', async (req: AuthRequest, res) => {
     const filter: Record<string, unknown> = { userId, trashed: false };
     if (accountIdParam) filter.accountId = accountIdParam;
     if (category) filter.fileCategory = category;
-    if (parentId) filter.parentDriveId = parentId;
+    if (parentId && !q) filter.parentDriveId = parentId;
     if (starredOnly) filter.starred = true;
     if (sharedOnly) filter.shared = true;
     if (q) filter.name = { $regex: escapeRegex(q), $options: 'i' };
@@ -102,7 +105,7 @@ router.get('/', async (req: AuthRequest, res) => {
     const sortField =
       sortBy === 'name' ? 'name' : sortBy === 'size' ? 'sizeBytes' : 'driveModifiedTime';
 
-    const [rawFiles, total, userAccounts] = await Promise.all([
+    let [rawFiles, total, userAccounts] = await Promise.all([
       DriveFileModel.aggregate([
         { $match: filter },
         {
@@ -125,6 +128,56 @@ router.get('/', async (req: AuthRequest, res) => {
         .select('id email label colorTag accountType')
         .lean(),
     ]);
+
+    if (parentId && total === 0 && !q && !category && !starredOnly && !sharedOnly) {
+      try {
+        let targetAccountId = accountIdParam;
+        if (!targetAccountId) {
+          const parentDoc = await DriveFileModel.findOne({ userId, driveFileId: parentId })
+            .select('accountId')
+            .lean();
+          targetAccountId = parentDoc?.accountId ?? null;
+        }
+        const targetAcc = targetAccountId
+          ? userAccounts.find((a) => a.id === targetAccountId)
+          : null;
+        if (targetAccountId && targetAcc) {
+          const accessToken = await resolveValidAccessToken(targetAccountId, userId);
+          const safeParent = parentId.replace(/'/g, "\\'");
+          const livePage = await listDriveFilesPage(
+            accessToken,
+            undefined,
+            200,
+            `'${safeParent}' in parents and trashed = false`
+          );
+          if (livePage.files.length > 0) {
+            await upsertDriveFilesBatch(userId, targetAccountId, targetAcc.email, livePage.files);
+            [rawFiles, total] = await Promise.all([
+              DriveFileModel.aggregate([
+                { $match: filter },
+                {
+                  $addFields: {
+                    isFolder: { $cond: [{ $eq: ['$fileCategory', 'folder'] }, 1, 0] },
+                  },
+                },
+                { $sort: { isFolder: -1, [sortField]: sortDir } },
+                { $skip: offset },
+                { $limit: limit },
+                {
+                  $project: {
+                    _id: 0,
+                    isFolder: 0,
+                  },
+                },
+              ]),
+              DriveFileModel.countDocuments(filter),
+            ]);
+          }
+        }
+      } catch {
+        // Ignore live fetch failures (e.g. expired token) and return cached results
+      }
+    }
 
     const accountMap = new Map(userAccounts.map((acc) => [acc.id, acc]));
     const items = rawFiles
@@ -321,6 +374,56 @@ router.get('/:fileId/download', async (req: AuthRequest, res) => {
   }
 });
 
+const CODE_AND_TEXT_EXTENSIONS = new Set([
+  '.txt',
+  '.md',
+  '.markdown',
+  '.html',
+  '.htm',
+  '.css',
+  '.scss',
+  '.less',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.tsx',
+  '.json',
+  '.jsonc',
+  '.xml',
+  '.svg',
+  '.yaml',
+  '.yml',
+  '.toml',
+  '.ini',
+  '.env',
+  '.py',
+  '.java',
+  '.c',
+  '.cpp',
+  '.h',
+  '.hpp',
+  '.cs',
+  '.go',
+  '.rs',
+  '.rb',
+  '.php',
+  '.sql',
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.ps1',
+  '.csv',
+  '.tsv',
+  '.log',
+]);
+
+function getFileExtension(name: string): string {
+  const idx = name.lastIndexOf('.');
+  return idx >= 0 ? name.slice(idx).toLowerCase() : '';
+}
+
 router.get('/:fileId/preview', async (req: AuthRequest, res) => {
   try {
     const fileId = parsePositiveIntParam(req.params.fileId);
@@ -335,13 +438,56 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
       return;
     }
 
-    const isPreviewableBinary =
-      record.file.mimeType.startsWith('image/') ||
-      record.file.mimeType === 'application/pdf' ||
-      record.file.mimeType.startsWith('text/') ||
-      record.file.mimeType === 'application/json';
+    const mime = record.file.mimeType.toLowerCase();
+    const ext = getFileExtension(record.file.name);
 
-    if (!isPreviewableBinary || record.file.sizeBytes > 12 * 1024 * 1024) {
+    if (mime.startsWith('video/') || mime.startsWith('audio/')) {
+      res.json({
+        previewType: 'media',
+        mediaKind: mime.startsWith('video/') ? 'video' : 'audio',
+        mimeType: record.file.mimeType,
+        file: record.file,
+        account: record.account,
+      });
+      return;
+    }
+
+    if ((mime.startsWith('image/') || mime === 'application/pdf') && record.file.sizeBytes > 8 * 1024 * 1024) {
+      res.json({
+        previewType: 'media',
+        mediaKind: mime.startsWith('image/') ? 'image' : 'pdf',
+        mimeType: record.file.mimeType,
+        file: record.file,
+        account: record.account,
+      });
+      return;
+    }
+
+    const isTextOrCode =
+      mime.startsWith('text/') ||
+      mime === 'application/json' ||
+      mime === 'application/javascript' ||
+      mime === 'application/typescript' ||
+      mime === 'application/xml' ||
+      mime === 'application/x-sh' ||
+      mime === 'application/sql' ||
+      CODE_AND_TEXT_EXTENSIONS.has(ext);
+
+    const isWorkspaceSpreadsheet = mime === 'application/vnd.google-apps.spreadsheet';
+    const isWorkspacePresentation = mime === 'application/vnd.google-apps.presentation';
+    const isWorkspacePreviewable =
+      mime === 'application/vnd.google-apps.document' ||
+      mime === 'application/vnd.google-apps.drawing' ||
+      isWorkspaceSpreadsheet ||
+      isWorkspacePresentation;
+
+    const isPreviewableBinary =
+      mime.startsWith('image/') ||
+      mime === 'application/pdf' ||
+      isTextOrCode ||
+      isWorkspacePreviewable;
+
+    if (!isPreviewableBinary || record.file.sizeBytes > 20 * 1024 * 1024) {
       res.json({
         previewType: 'metadata',
         file: record.file,
@@ -351,16 +497,24 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
     }
 
     const accessToken = await resolveValidAccessToken(record.account.id, userId);
+    const exportOverride = isWorkspaceSpreadsheet
+      ? 'text/csv'
+      : isWorkspacePresentation
+      ? 'application/pdf'
+      : undefined;
     const downloaded = await downloadDriveFileBuffer(
       accessToken,
       record.file.driveFileId,
-      record.file.mimeType
+      record.file.mimeType,
+      exportOverride
     );
 
-    if (record.file.mimeType.startsWith('text/') || record.file.mimeType === 'application/json') {
+    if ((isTextOrCode && mime !== 'image/svg+xml') || isWorkspaceSpreadsheet) {
       res.json({
         previewType: 'text',
-        textContent: downloaded.buffer.toString('utf8').slice(0, 100_000),
+        mimeType: isWorkspaceSpreadsheet ? 'text/csv' : record.file.mimeType,
+        extension: isWorkspaceSpreadsheet ? '.csv' : ext,
+        textContent: downloaded.buffer.toString('utf8').slice(0, 200_000),
         file: record.file,
         account: record.account,
       });
@@ -399,6 +553,21 @@ router.patch('/:fileId', validateBody(updateFileSchema), async (req: AuthRequest
     }
 
     const body = req.body as z.infer<typeof updateFileSchema>;
+    const hasDriveChanges =
+      body.name !== undefined ||
+      body.starred !== undefined ||
+      body.addParentId !== undefined ||
+      body.removeParentId !== undefined;
+
+    if (!hasDriveChanges && body.folderColor !== undefined) {
+      await DriveFileModel.updateOne(
+        { id: fileId, userId },
+        { $set: { folderColor: body.folderColor } }
+      );
+      res.json({ file: { ...record.file, folderColor: body.folderColor } });
+      return;
+    }
+
     const accessToken = await resolveValidAccessToken(record.account.id, userId);
 
     const updatedDrive = await updateDriveFileMetadata(accessToken, record.file.driveFileId, {
@@ -409,6 +578,12 @@ router.patch('/:fileId', validateBody(updateFileSchema), async (req: AuthRequest
     });
 
     await upsertDriveFileRecord(userId, record.account.id, record.account.email, updatedDrive);
+    if (body.folderColor !== undefined) {
+      await DriveFileModel.updateOne(
+        { id: fileId, userId },
+        { $set: { folderColor: body.folderColor } }
+      );
+    }
 
     const action =
       body.starred !== undefined

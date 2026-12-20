@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  apiUrl,
   type ConnectedAccount,
   type DriveFileItem,
   type DrivePermission,
@@ -45,6 +46,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
   const [previewData, setPreviewData] = useState<{
     previewType: 'metadata' | 'text' | 'dataUrl' | 'media';
     mediaKind?: 'video' | 'audio' | 'image' | 'pdf';
+    streamUrl?: string;
     textContent?: string;
     dataUrl?: string;
     mimeType?: string;
@@ -52,6 +54,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
   } | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [mediaBlobUrl, setMediaBlobUrl] = useState<string | null>(null);
+  const [mediaStreamError, setMediaStreamError] = useState(false);
   const [imageZoom, setImageZoom] = useState(1);
   const [textViewMode, setTextViewMode] = useState<'rendered' | 'source'>('rendered');
   const [copiedSource, setCopiedSource] = useState(false);
@@ -79,6 +82,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
     setFeedback(null);
     setPreviewData(null);
     setMediaBlobUrl(null);
+    setMediaStreamError(false);
     setImageZoom(1);
     setTextViewMode('rendered');
     setCopiedSource(false);
@@ -91,7 +95,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
       .then(async (res) => {
         if (cancelled) return;
         setPreviewData(res);
-        if (res.previewType === 'media') {
+        if (res.previewType === 'media' && !res.streamUrl) {
           try {
             const url = await api.fetchFileBlobUrl(file.id);
             if (cancelled) {
@@ -387,42 +391,97 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                   title={file.name}
                   className="w-full h-[460px] rounded-lg border border-slate-200 bg-white"
                 />
-              ) : previewData?.previewType === 'media' && mediaBlobUrl ? (
-                previewData.mediaKind === 'image' ? (
-                  <div className="flex flex-col items-center gap-3 w-full">
-                    <div className="w-full max-h-[420px] overflow-auto rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center">
-                      <img
-                        src={mediaBlobUrl}
-                        alt={file.name}
-                        style={{ transform: `scale(${imageZoom})`, transformOrigin: 'center center' }}
-                        className="max-h-[400px] w-auto object-contain transition-transform duration-150"
+              ) : previewData?.previewType === 'media' && (previewData.streamUrl || mediaBlobUrl) ? (
+                (() => {
+                  const activeMediaUrl = previewData.streamUrl
+                    ? apiUrl(previewData.streamUrl)
+                    : mediaBlobUrl!;
+                  if (mediaStreamError) {
+                    return (
+                      <div className="rounded-xl bg-white border border-slate-200 p-6 text-center space-y-3">
+                        <div className="text-sm font-semibold text-slate-900">{file.name}</div>
+                        <p className="text-xs text-slate-500">
+                          Your browser cannot decode this media format ({file.mimeType}) directly.
+                        </p>
+                        <div className="flex items-center justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => api.downloadFile(file.id, file.name)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0B57D0] hover:bg-[#0842A0] rounded-full"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Download</span>
+                          </button>
+                          {file.webViewLink && (
+                            <a
+                              href={file.webViewLink}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-full"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open in Drive</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (previewData.mediaKind === 'image') {
+                    return (
+                      <div className="flex flex-col items-center gap-3 w-full">
+                        <div className="w-full max-h-[420px] overflow-auto rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center">
+                          <img
+                            src={activeMediaUrl}
+                            alt={file.name}
+                            style={{ transform: `scale(${imageZoom})`, transformOrigin: 'center center' }}
+                            className="max-h-[400px] w-auto object-contain transition-transform duration-150"
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (previewData.mediaKind === 'pdf') {
+                    return (
+                      <iframe
+                        src={activeMediaUrl}
+                        title={file.name}
+                        className="w-full h-[460px] rounded-lg border border-slate-200 bg-white"
+                      />
+                    );
+                  }
+                  if (previewData.mediaKind === 'video') {
+                    return (
+                      <video
+                        key={activeMediaUrl}
+                        src={activeMediaUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onError={() => setMediaStreamError(true)}
+                        className="w-full max-h-[440px] rounded-lg border border-slate-200 bg-black"
+                      />
+                    );
+                  }
+                  return (
+                    <div className="w-full rounded-xl bg-white border border-slate-200 p-6 flex flex-col items-center gap-4">
+                      <div className="h-14 w-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <Music className="h-7 w-7" />
+                      </div>
+                      <div className="text-sm font-semibold text-slate-900 text-center truncate max-w-full">
+                        {file.name}
+                      </div>
+                      <audio
+                        key={activeMediaUrl}
+                        src={activeMediaUrl}
+                        controls
+                        preload="metadata"
+                        onError={() => setMediaStreamError(true)}
+                        className="w-full max-w-md"
                       />
                     </div>
-                  </div>
-                ) : previewData.mediaKind === 'pdf' ? (
-                  <iframe
-                    src={mediaBlobUrl}
-                    title={file.name}
-                    className="w-full h-[460px] rounded-lg border border-slate-200 bg-white"
-                  />
-                ) : previewData.mediaKind === 'video' ? (
-                  <video
-                    src={mediaBlobUrl}
-                    controls
-                    playsInline
-                    className="w-full max-h-[440px] rounded-lg border border-slate-200 bg-black"
-                  />
-                ) : (
-                  <div className="w-full rounded-xl bg-white border border-slate-200 p-6 flex flex-col items-center gap-4">
-                    <div className="h-14 w-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <Music className="h-7 w-7" />
-                    </div>
-                    <div className="text-sm font-semibold text-slate-900 text-center truncate max-w-full">
-                      {file.name}
-                    </div>
-                    <audio src={mediaBlobUrl} controls className="w-full max-w-md" />
-                  </div>
-                )
+                  );
+                })()
               ) : previewData?.previewType === 'text' ? (
                 (() => {
                   const ext = (previewData.extension || '').toLowerCase();

@@ -1382,6 +1382,12 @@ function DriveSphereWorkspace() {
               </div>
               <FileExplorer
                 sectionMode={activeSection}
+                searchQuery={debouncedSearch}
+                onClearSearch={() => {
+                  setSearchQuery('');
+                  setDebouncedSearch('');
+                  setPage(1);
+                }}
                 files={filesQuery.data?.files ?? []}
                 pagination={filesQuery.data?.pagination}
                 isLoading={filesQuery.isLoading}

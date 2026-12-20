@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Readable } from 'node:stream';
+import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { connectMongo } from '../db/index.ts';
@@ -6,6 +7,7 @@ import { ConnectedAccountModel, DriveFileModel } from '../db/schema.ts';
 import type { AuthRequest } from '../middleware/auth.ts';
 import { syncUploadRateLimiter } from '../middleware/security.ts';
 import { parsePositiveIntParam, validateBody } from '../middleware/validate.ts';
+import { decryptToken, encryptToken } from '../services/crypto.ts';
 import {
   copyDriveFileSameAccount,
   createDriveFolder,
@@ -424,6 +426,102 @@ function getFileExtension(name: string): string {
   return idx >= 0 ? name.slice(idx).toLowerCase() : '';
 }
 
+export async function streamDriveFileHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const fileId = parsePositiveIntParam(req.params.fileId);
+    const st = typeof req.query.st === 'string' ? req.query.st : '';
+    if (!fileId || !st) {
+      res.status(401).json({ error: 'Stream token missing' });
+      return;
+    }
+
+    const decrypted = decryptToken(st);
+    if (!decrypted) {
+      res.status(401).json({ error: 'Invalid stream token' });
+      return;
+    }
+
+    let payload: { fileId?: number; userId?: number; exp?: number };
+    try {
+      payload = JSON.parse(decrypted) as { fileId?: number; userId?: number; exp?: number };
+    } catch {
+      res.status(401).json({ error: 'Invalid stream payload' });
+      return;
+    }
+
+    if (
+      payload.fileId !== fileId ||
+      !payload.userId ||
+      !payload.exp ||
+      payload.exp < Date.now()
+    ) {
+      res.status(401).json({ error: 'Stream token expired' });
+      return;
+    }
+
+    const record = await getOwnedFileWithAccount(fileId, payload.userId);
+    if (!record) {
+      res.status(404).json({ error: 'File not found' });
+      return;
+    }
+
+    const accessToken = await resolveValidAccessToken(record.account.id, payload.userId);
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+    };
+    if (typeof req.headers.range === 'string') {
+      headers.Range = req.headers.range;
+    }
+
+    const driveRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        record.file.driveFileId
+      )}?alt=media&supportsAllDrives=true`,
+      { headers }
+    );
+
+    if (!driveRes.ok && driveRes.status !== 206) {
+      res.status(driveRes.status).json({ error: `Drive stream failed (${driveRes.status})` });
+      return;
+    }
+
+    res.status(driveRes.status);
+    res.setHeader(
+      'Content-Type',
+      driveRes.headers.get('content-type') || record.file.mimeType || 'application/octet-stream'
+    );
+    const contentLength = driveRes.headers.get('content-length');
+    if (contentLength) res.setHeader('Content-Length', contentLength);
+    const contentRange = driveRes.headers.get('content-range');
+    if (contentRange) res.setHeader('Content-Range', contentRange);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+
+    if (!driveRes.body) {
+      res.end();
+      return;
+    }
+
+    const nodeStream = Readable.fromWeb(
+      driveRes.body as unknown as import('node:stream/web').ReadableStream
+    );
+    nodeStream.on('error', () => {
+      if (!res.headersSent) res.status(500).end();
+      else res.end();
+    });
+    nodeStream.pipe(res);
+  } catch (error) {
+    if (error instanceof DriveApiError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    console.error('Stream error:', error);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to stream file from Google Drive' });
+    }
+  }
+}
+
 router.get('/:fileId/preview', async (req: AuthRequest, res) => {
   try {
     const fileId = parsePositiveIntParam(req.params.fileId);
@@ -442,10 +540,14 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
     const ext = getFileExtension(record.file.name);
 
     if (mime.startsWith('video/') || mime.startsWith('audio/')) {
+      const streamToken = encryptToken(
+        JSON.stringify({ fileId, userId, exp: Date.now() + 15 * 60_000 })
+      );
       res.json({
         previewType: 'media',
         mediaKind: mime.startsWith('video/') ? 'video' : 'audio',
         mimeType: record.file.mimeType,
+        streamUrl: `/api/files/${fileId}/stream?st=${encodeURIComponent(streamToken)}`,
         file: record.file,
         account: record.account,
       });
@@ -453,10 +555,14 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
     }
 
     if ((mime.startsWith('image/') || mime === 'application/pdf') && record.file.sizeBytes > 8 * 1024 * 1024) {
+      const streamToken = encryptToken(
+        JSON.stringify({ fileId, userId, exp: Date.now() + 15 * 60_000 })
+      );
       res.json({
         previewType: 'media',
         mediaKind: mime.startsWith('image/') ? 'image' : 'pdf',
         mimeType: record.file.mimeType,
+        streamUrl: `/api/files/${fileId}/stream?st=${encodeURIComponent(streamToken)}`,
         file: record.file,
         account: record.account,
       });

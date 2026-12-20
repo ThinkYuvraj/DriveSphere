@@ -18,7 +18,7 @@ import { hashPassword, verifyPassword } from './services/crypto.ts';
 import { logActivity } from './services/auditLogger.ts';
 import authRouter from './routes/auth.ts';
 import accountsRouter from './routes/accounts.ts';
-import filesRouter from './routes/files.ts';
+import filesRouter, { streamDriveFileHandler } from './routes/files.ts';
 import permissionsRouter from './routes/permissions.ts';
 import syncRouter from './routes/sync.ts';
 import analyticsRouter from './routes/analytics.ts';
@@ -191,6 +191,7 @@ export function createApp() {
   );
 
   app.use('/api/accounts', requireAuth, accountsRouter);
+  app.get('/api/files/:fileId/stream', streamDriveFileHandler);
   app.use('/api/files', requireAuth, filesRouter);
   app.use('/api/files', requireAuth, permissionsRouter);
   app.use('/api/sync', requireAuth, syncRouter);

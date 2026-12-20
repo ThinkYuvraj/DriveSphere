@@ -106,9 +106,12 @@ html.dark .hover\:bg-slate-50\/90:hover {
   background-color: #303134 !important;
 }
 
-html.dark .bg-\[\#C2E7FF\] {
+html.dark .bg-\[\#C2E7FF\],
+html.dark .bg-\[\#C2E7FF\]\/45,
+html.dark .bg-\[\#C2E7FF\]\/55,
+html.dark .bg-\[\#D3E3FD\] {
   background-color: #004a77 !important;
-  color: #c2e7ff !important;
+  color: #e3f2fd !important;
 }
 
 html.dark .text-\[\#1F1F1F\],
@@ -184,7 +187,10 @@ html.high-contrast .hover\:bg-slate-50\/90:hover {
   background-color: #242424 !important;
 }
 
-html.high-contrast .bg-\[\#C2E7FF\] {
+html.high-contrast .bg-\[\#C2E7FF\],
+html.high-contrast .bg-\[\#C2E7FF\]\/45,
+html.high-contrast .bg-\[\#C2E7FF\]\/55,
+html.high-contrast .bg-\[\#D3E3FD\] {
   background-color: #1d4ed8 !important;
   color: #ffffff !important;
 }

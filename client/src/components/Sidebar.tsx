@@ -242,6 +242,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             {accounts.map((acc) => {
               const isSelected = selectedAccountId === String(acc.id);
+              const isConnected = acc.status === 'connected';
               return (
                 <button
                   key={acc.id}
@@ -253,7 +254,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }
                     onCloseMobile();
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-4 py-1.5 text-left rounded-full transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-1.5 text-left rounded-full transition-colors ${
                     isSelected
                       ? 'bg-[#C2E7FF] text-[#001D35]'
                       : 'text-[#444746] hover:bg-[#E9EEF6]/70'
@@ -261,9 +262,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      className="w-1 h-3.5 rounded-full shrink-0"
                       style={{ backgroundColor: acc.colorTag }}
+                      title="Account color tag"
                       aria-hidden="true"
+                    />
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${
+                        isConnected ? 'bg-emerald-500' : 'bg-red-500'
+                      }`}
+                      title={isConnected ? 'Connected' : 'Disconnected / Reconnect required'}
                     />
                     <div className="min-w-0">
                       <div className="text-xs font-medium truncate">

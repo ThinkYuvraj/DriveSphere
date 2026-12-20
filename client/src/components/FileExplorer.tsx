@@ -19,6 +19,7 @@ import {
   Music,
   Pencil,
   Presentation,
+  Search,
   Share2,
   Star,
   Trash2,
@@ -35,6 +36,8 @@ export interface BreadcrumbItem {
 
 interface FileExplorerProps {
   sectionMode?: 'files' | 'starred' | 'shared';
+  searchQuery?: string;
+  onClearSearch?: () => void;
   files: DriveFileItem[];
   pagination: { page: number; limit: number; total: number; totalPages: number } | undefined;
   isLoading: boolean;
@@ -122,6 +125,8 @@ export function renderCategoryIcon(
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
   sectionMode = 'files',
+  searchQuery = '',
+  onClearSearch,
   files,
   pagination,
   isLoading,
@@ -435,7 +440,26 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           ))}
         </div>
       ) : files.length === 0 ? (
-        sectionMode === 'starred' ? (
+        searchQuery.trim() ? (
+          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+            <Search className="h-10 w-10 text-[#5F6368] mx-auto mb-3" />
+            <p className="text-sm font-medium text-[#1F1F1F]">
+              No files or folders found for &ldquo;{searchQuery.trim()}&rdquo;
+            </p>
+            <p className="mt-1 text-xs text-[#444746]">
+              Try a different keyword, or clear the search to view all files.
+            </p>
+            {onClearSearch && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="mt-4 px-5 py-2 text-xs font-medium text-[#0B57D0] border border-[#747775]/40 hover:bg-[#E9EEF6] rounded-full transition-colors"
+              >
+                Clear Search
+              </button>
+            )}
+          </div>
+        ) : sectionMode === 'starred' ? (
           <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
             <Star className="h-10 w-10 text-[#F4B400] mx-auto mb-3" />
             <p className="text-sm font-medium text-[#1F1F1F]">No starred files yet</p>

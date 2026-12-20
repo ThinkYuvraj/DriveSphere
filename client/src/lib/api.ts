@@ -1,7 +1,7 @@
 import { getFreshIdToken } from './firebase.ts';
 
 const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL || '').replace(/\/+$/, '');
-const apiUrl = (path: string) => `${API_BASE}${path}`;
+export const apiUrl = (path: string) => `${API_BASE}${path}`;
 
 export interface UserPreferences {
   theme: 'light' | 'dark' | 'high-contrast' | 'system';
@@ -395,6 +395,7 @@ export const api = {
     apiRequest<{
       previewType: 'metadata' | 'text' | 'dataUrl' | 'media';
       mediaKind?: 'video' | 'audio' | 'image' | 'pdf';
+      streamUrl?: string;
       textContent?: string;
       dataUrl?: string;
       mimeType?: string;

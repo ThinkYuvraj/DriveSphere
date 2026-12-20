@@ -170,6 +170,17 @@ export async function driveFetch(
         'TOKEN_EXPIRED'
       );
     }
+    if (
+      response.status === 403 &&
+      (code === 'insufficientFilePermissions' ||
+        message.toLowerCase().includes('sufficient permissions'))
+    ) {
+      throw new DriveApiError(
+        "You don't have Editor permission for this file (it is owned by another user or shared as View-only).",
+        403,
+        'INSUFFICIENT_FILE_PERMISSIONS'
+      );
+    }
     throw new DriveApiError(message, response.status, code);
   }
 

@@ -130,17 +130,6 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button
           type="button"
-          onClick={onSyncAll}
-          disabled={!hasAccounts || syncingAll}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#444746] hover:bg-[#E9EEF6] rounded-full disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
-          title="Sync all connected drives"
-        >
-          <RefreshCw className={`h-4 w-4 ${syncingAll ? 'animate-spin text-[#0B57D0]' : ''}`} />
-          <span>{syncingAll ? 'Syncing...' : 'Sync'}</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onOpenNewFolder}
           disabled={!hasAccounts}
           className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#444746] hover:bg-[#E9EEF6] rounded-full disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"

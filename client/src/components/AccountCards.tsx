@@ -62,7 +62,7 @@ export const AccountCards: React.FC<AccountCardsProps> = ({
   }
 
   return (
-    <div className="w-full rounded-xl bg-white border border-slate-200 overflow-hidden">
+    <div className="w-full flex-1 rounded-xl bg-white border border-slate-200 overflow-hidden">
       <div className="hidden lg:flex items-center gap-4 px-5 py-2.5 border-b border-slate-200 bg-[#F8FAFD] text-xs font-medium text-slate-500">
         <div className="flex-[2] min-w-0">Account</div>
         <div className="w-36 shrink-0">Status</div>
@@ -171,7 +171,7 @@ export const AccountCards: React.FC<AccountCardsProps> = ({
               {/* Status Column */}
               <div className="lg:w-36 shrink-0 flex flex-wrap items-center gap-1.5 text-xs">
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${
                     needsReconnect
                       ? 'bg-amber-50 text-amber-700'
                       : acc.status === 'sync_error'
@@ -179,10 +179,16 @@ export const AccountCards: React.FC<AccountCardsProps> = ({
                       : 'bg-emerald-50 text-emerald-700'
                   }`}
                 >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      needsReconnect
+                        ? 'bg-amber-500'
+                        : acc.status === 'sync_error'
+                        ? 'bg-red-500'
+                        : 'bg-emerald-500'
+                    }`}
+                  />
                   {needsReconnect ? 'Reconnect' : 'Connected'}
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  {acc.accountType === 'workspace' ? 'Workspace' : 'Personal'}
                 </span>
               </div>
 

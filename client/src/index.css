@@ -3,6 +3,7 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    zoom: 90%;
   }
 
   body {

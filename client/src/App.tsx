@@ -697,6 +697,7 @@ function DriveSphereWorkspace() {
         `Sync complete (${res.sync.mode}): processed ${res.sync.filesProcessed} updates.`
       );
     } catch (err) {
+      await invalidateWorkspaceData();
       pushToast('error', err instanceof Error ? err.message : 'Sync failed');
     } finally {
       setSyncingAccountId(null);
@@ -1335,7 +1336,7 @@ function DriveSphereWorkspace() {
         />
 
         <main className="flex-1 px-3 pb-4 sm:px-6 max-w-[1440px] w-full mx-auto">
-          <div className="rounded-2xl bg-white p-4 sm:p-6 h-[calc(100dvh-5rem)] flex flex-col overflow-hidden space-y-4">
+          <div className="rounded-2xl bg-white p-4 sm:p-6 h-[calc(100dvh/0.9-5rem)] flex flex-col overflow-hidden space-y-4">
           {activeSection === 'overview' && (
             <div className="flex-1 min-h-0 flex flex-col space-y-4">
               <div className="shrink-0 flex flex-wrap items-center justify-between gap-4">
@@ -1345,17 +1346,9 @@ function DriveSphereWorkspace() {
                     Aggregate capacity across {accounts.length} connected Google Drive account(s)
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleConnectAccount()}
-                  disabled={connectingAccount}
-                  className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors whitespace-nowrap"
-                >
-                  {connectingAccount ? 'Connecting...' : '+ Add Google Account'}
-                </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 flex flex-col">
                 <StorageAnalytics
                   analytics={analyticsQuery.data}
                   isLoading={analyticsQuery.isLoading}
@@ -1481,7 +1474,7 @@ function DriveSphereWorkspace() {
                   {connectingAccount ? 'Connecting...' : 'Connect Google Account'}
                 </button>
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 flex flex-col">
                 <AccountCards
                   accounts={accounts}
                   isLoading={accountsQuery.isLoading}
@@ -1514,7 +1507,7 @@ function DriveSphereWorkspace() {
                   Recorded account connections, sync operations, file mutations, and permission changes
                 </p>
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 flex flex-col">
                 <ActivityPanel
                   logs={activityQuery.data?.logs ?? []}
                   isLoading={activityQuery.isLoading}

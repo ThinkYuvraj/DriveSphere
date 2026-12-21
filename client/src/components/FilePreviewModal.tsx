@@ -265,11 +265,11 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/45 backdrop-blur-[1px] p-4"
+        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 lg:pl-64"
         role="dialog"
         aria-modal="true"
       >
-        <div className="w-full max-w-4xl max-h-[90dvh] rounded-xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        <div className="w-full max-w-7xl h-[94dvh] max-h-[94dvh] rounded-xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
           <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-start sm:items-center justify-between gap-2 sm:gap-4 shrink-0">
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-900 truncate">{file.name}</h2>
@@ -287,17 +287,6 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {file.fileCategory !== 'folder' && (
-                <button
-                  type="button"
-                  onClick={() => api.downloadFile(file.id, file.name)}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50"
-                  title="Download file"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Download</span>
-                </button>
-              )}
               {file.webViewLink && (
                 <button
                   type="button"
@@ -310,6 +299,17 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Copy Drive Link</span>
+                </button>
+              )}
+              {file.fileCategory !== 'folder' && (
+                <button
+                  type="button"
+                  onClick={() => api.downloadFile(file.id, file.name)}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50"
+                  title="Download file"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Download</span>
                 </button>
               )}
               <button
@@ -335,10 +335,12 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-            <div className="lg:col-span-3 p-4 sm:p-6 bg-slate-50/50 flex flex-col justify-center min-h-[300px]">
+          <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+            <div className="lg:col-span-9 p-0 bg-slate-50/50 h-full min-h-0 overflow-hidden">
               {loadingPreview ? (
-                <div className="text-center text-xs text-slate-500">Loading preview from Drive...</div>
+                <div className="h-full w-full flex items-center justify-center text-center text-xs text-slate-500">
+                  Loading preview from Drive...
+                </div>
               ) : previewData?.previewType === 'dataUrl' &&
                 previewData.dataUrl &&
                 previewData.mimeType?.startsWith('image/') ? (
@@ -389,7 +391,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 <iframe
                   src={previewData.dataUrl}
                   title={file.name}
-                  className="w-full h-[460px] rounded-lg border border-slate-200 bg-white"
+                  className="w-full h-full min-h-0 flex-1 bg-white"
                 />
               ) : previewData?.previewType === 'media' && (previewData.streamUrl || mediaBlobUrl) ? (
                 (() => {
@@ -429,13 +431,20 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                   }
                   if (previewData.mediaKind === 'image') {
                     return (
-                      <div className="flex flex-col items-center gap-3 w-full">
-                        <div className="w-full max-h-[420px] overflow-auto rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center">
+                      <div className="flex flex-col items-center gap-3 w-full h-full">
+                        <div
+                          onWheel={(e) => {
+                            e.preventDefault();
+                            const delta = e.deltaY < 0 ? 0.15 : -0.15;
+                            setImageZoom((z) => Math.min(4, Math.max(0.5, Number((z + delta).toFixed(2)))));
+                          }}
+                          className="w-full h-full min-h-0 flex-1 overflow-auto bg-white p-2 flex items-center justify-center"
+                        >
                           <img
                             src={activeMediaUrl}
                             alt={file.name}
                             style={{ transform: `scale(${imageZoom})`, transformOrigin: 'center center' }}
-                            className="max-h-[400px] w-auto object-contain transition-transform duration-150"
+                            className="max-h-full w-auto object-contain transition-transform duration-150"
                           />
                         </div>
                       </div>
@@ -446,7 +455,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                       <iframe
                         src={activeMediaUrl}
                         title={file.name}
-                        className="w-full h-[460px] rounded-lg border border-slate-200 bg-white"
+                        className="w-full h-full min-h-0 flex-1 bg-white"
                       />
                     );
                   }
@@ -459,7 +468,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                         playsInline
                         preload="metadata"
                         onError={() => setMediaStreamError(true)}
-                        className="w-full max-h-[440px] rounded-lg border border-slate-200 bg-black"
+                        className="w-full h-full min-h-0 flex-1 bg-black"
                       />
                     );
                   }
@@ -517,8 +526,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                     : [];
 
                   return (
-                    <div className="w-full flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="w-full h-full flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5">
                         <div className="flex items-center gap-1.5">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-200/70 text-[11px] font-mono-num text-slate-700">
                             <Code2 className="h-3 w-3" />
@@ -573,10 +582,10 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                           srcDoc={content}
                           sandbox=""
                           title={file.name}
-                          className="w-full h-[420px] rounded-lg border border-slate-200 bg-white"
+                          className="w-full h-full min-h-0 flex-1 bg-white"
                         />
                       ) : isCsv && textViewMode === 'rendered' && csvRows.length > 0 ? (
-                        <div className="w-full h-[420px] overflow-auto rounded-lg border border-slate-200 bg-white">
+                        <div className="w-full h-full min-h-0 flex-1 overflow-auto bg-white">
                           <table className="w-full text-left border-collapse text-xs">
                             <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
                               <tr>
@@ -601,7 +610,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                           </table>
                         </div>
                       ) : (
-                        <div className="w-full h-[420px] overflow-auto rounded-lg border border-slate-200 bg-[#0F172A] text-slate-100 p-3 text-xs font-mono-num">
+                        <div className="w-full h-full min-h-0 flex-1 overflow-auto bg-[#0F172A] text-slate-100 p-3 text-xs font-mono-num">
                           <table className="w-full border-collapse">
                             <tbody>
                               {lines.map((line, i) => (
@@ -637,7 +646,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
               )}
             </div>
 
-            <div className="lg:col-span-2 p-5 space-y-6">
+            <div className="lg:col-span-3 p-3.5 space-y-3 overflow-y-auto">
               <form onSubmit={handleRename} className="space-y-2">
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <Pencil className="h-3.5 w-3.5 text-slate-400" />
@@ -741,31 +750,61 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                           label: 'WhatsApp',
                           href: `https://wa.me/?text=${encodedText}`,
                           cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.75 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.14.11-1.84-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.83 2.03.9 2.18.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.05 1.13 1.01 2.09 1.32 2.39 1.47.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.34.07.12.07.7-.17 1.38z" />
+                            </svg>
+                          ),
                         },
                         {
                           label: 'Facebook',
                           href: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
                           cls: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
+                            </svg>
+                          ),
                         },
                         {
                           label: 'Telegram',
                           href: `https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`,
                           cls: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
+                            </svg>
+                          ),
                         },
                         {
                           label: 'X / Twitter',
                           href: `https://twitter.com/intent/tweet?url=${encodedUrl}&text=${encodedTitle}`,
                           cls: 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                            </svg>
+                          ),
                         },
                         {
                           label: 'LinkedIn',
                           href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
                           cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                            </svg>
+                          ),
                         },
                         {
                           label: 'Email',
                           href: `mailto:?subject=${encodedTitle}&body=${encodedText}`,
                           cls: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+                          icon: (
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" />
+                            </svg>
+                          ),
                         },
                       ];
 
@@ -777,9 +816,11 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                               href={app.href}
                               target="_blank"
                               rel="noreferrer"
-                              className={`inline-flex items-center px-2.5 py-1.5 text-[11px] font-medium border rounded-full transition-colors ${app.cls}`}
+                              title={app.label}
+                              aria-label={app.label}
+                              className={`inline-flex items-center justify-center p-2 border rounded-full transition-colors ${app.cls}`}
                             >
-                              {app.label}
+                              {app.icon}
                             </a>
                           ))}
                           <button
@@ -792,9 +833,13 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                               });
                               window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
                             }}
-                            className="inline-flex items-center px-2.5 py-1.5 text-[11px] font-medium border rounded-full bg-pink-50 text-pink-700 border-pink-200 hover:bg-pink-100 transition-colors"
+                            title="Instagram"
+                            aria-label="Instagram"
+                            className="inline-flex items-center justify-center p-2 border rounded-full bg-pink-50 text-pink-700 border-pink-200 hover:bg-pink-100 transition-colors"
                           >
-                            Instagram
+                            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z" />
+                            </svg>
                           </button>
                           {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
                             <button

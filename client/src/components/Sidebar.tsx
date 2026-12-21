@@ -226,9 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => {
                 onSelectAccount('all');
-                if (activeSection === 'accounts' || activeSection === 'activity') {
-                  onSelectSection('files');
-                }
+                onSelectSection('accounts');
                 onCloseMobile();
               }}
               className={`w-full flex items-center justify-between px-4 py-1.5 text-xs font-medium rounded-full transition-colors ${
@@ -267,21 +265,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       title="Account color tag"
                       aria-hidden="true"
                     />
-                    <span
-                      className={`h-2 w-2 rounded-full shrink-0 ${
-                        isConnected ? 'bg-emerald-500' : 'bg-red-500'
-                      }`}
-                      title={isConnected ? 'Connected' : 'Disconnected / Reconnect required'}
-                    />
                     <div className="min-w-0">
                       <div className="text-xs font-medium truncate">
                         {acc.label || acc.email}
                       </div>
                     </div>
                   </div>
-                  <span className="font-mono-num text-[11px] text-[#747775] shrink-0">
-                    {formatBytes(acc.quotaUsageBytes, 2)}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono-num text-[11px] text-[#747775]">
+                      {formatBytes(acc.quotaUsageBytes, 2)}
+                    </span>
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${
+                        isConnected ? 'bg-emerald-500' : 'bg-red-500'
+                      }`}
+                      title={isConnected ? 'Connected' : 'Disconnected / Reconnect required'}
+                    />
+                  </div>
                 </button>
               );
             })}
@@ -356,7 +356,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden lg:block shrink-0 h-screen sticky top-0">{sidebarContent}</aside>
+      <aside className="hidden lg:block shrink-0 h-[calc(100dvh/0.9)] sticky top-0">{sidebarContent}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div

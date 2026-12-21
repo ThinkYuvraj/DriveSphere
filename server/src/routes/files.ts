@@ -1,6 +1,9 @@
 import { Readable } from 'node:stream';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
+import mammoth from 'mammoth';
+import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { z } from 'zod';
 import { connectMongo } from '../db/index.ts';
 import { ConnectedAccountModel, DriveFileModel } from '../db/schema.ts';
@@ -107,6 +110,11 @@ router.get('/', async (req: AuthRequest, res) => {
     const sortField =
       sortBy === 'name' ? 'name' : sortBy === 'size' ? 'sizeBytes' : 'driveModifiedTime';
 
+    const sortStage: Record<string, 1 | -1> =
+      sortBy === 'modified'
+        ? { [sortField]: sortDir, id: sortDir }
+        : { isFolder: -1, [sortField]: sortDir };
+
     let [rawFiles, total, userAccounts] = await Promise.all([
       DriveFileModel.aggregate([
         { $match: filter },
@@ -115,7 +123,7 @@ router.get('/', async (req: AuthRequest, res) => {
             isFolder: { $cond: [{ $eq: ['$fileCategory', 'folder'] }, 1, 0] },
           },
         },
-        { $sort: { isFolder: -1, [sortField]: sortDir } },
+        { $sort: sortStage },
         { $skip: offset },
         { $limit: limit },
         {
@@ -587,11 +595,26 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
       isWorkspaceSpreadsheet ||
       isWorkspacePresentation;
 
+    const isDocx =
+      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      ext === '.docx';
+    const isExcel =
+      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      mime === 'application/vnd.ms-excel' ||
+      ext === '.xlsx' ||
+      ext === '.xls';
+    const isPptx =
+      mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+      ext === '.pptx';
+
     const isPreviewableBinary =
       mime.startsWith('image/') ||
       mime === 'application/pdf' ||
       isTextOrCode ||
-      isWorkspacePreviewable;
+      isWorkspacePreviewable ||
+      isDocx ||
+      isExcel ||
+      isPptx;
 
     if (!isPreviewableBinary || record.file.sizeBytes > 20 * 1024 * 1024) {
       res.json({
@@ -614,6 +637,80 @@ router.get('/:fileId/preview', async (req: AuthRequest, res) => {
       record.file.mimeType,
       exportOverride
     );
+
+    if (isDocx) {
+      const result = await mammoth.convertToHtml({ buffer: downloaded.buffer });
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:system-ui,-apple-system,sans-serif;line-height:1.6;padding:24px;color:#1e293b;max-width:800px;margin:0 auto;}img{max-width:100%;height:auto;}table{border-collapse:collapse;width:100%;margin:12px 0;}th,td{border:1px solid #cbd5e1;padding:6px 10px;text-align:left;}</style></head><body>${result.value}</body></html>`;
+      res.json({
+        previewType: 'text',
+        mimeType: 'text/html',
+        extension: '.html',
+        textContent: html.slice(0, 200_000),
+        file: record.file,
+        account: record.account,
+      });
+      return;
+    }
+
+    if (isExcel) {
+      const workbook = XLSX.read(downloaded.buffer, { type: 'buffer' });
+      const firstSheet = workbook.SheetNames[0];
+      const csv = firstSheet ? XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheet]) : '';
+      res.json({
+        previewType: 'text',
+        mimeType: 'text/csv',
+        extension: '.csv',
+        textContent: csv.slice(0, 200_000),
+        file: record.file,
+        account: record.account,
+      });
+      return;
+    }
+
+    if (isPptx) {
+      let slidesHtml = '';
+      try {
+        const zip = await JSZip.loadAsync(downloaded.buffer);
+        const slideFiles = Object.keys(zip.files)
+          .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+          .sort((a, b) => {
+            const numA = Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0);
+            const numB = Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0);
+            return numA - numB;
+          });
+
+        if (slideFiles.length === 0) {
+          slidesHtml = '<p style="color:#64748b;">No slides found in this presentation.</p>';
+        } else {
+          const cards = await Promise.all(
+            slideFiles.map(async (fileName, idx) => {
+              const xml = await zip.files[fileName].async('text');
+              const texts = Array.from(xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g))
+                .map((m) => m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim())
+                .filter(Boolean);
+              const body = texts.length
+                ? texts.map((t) => `<p style="margin:4px 0;">${t}</p>`).join('')
+                : '<p style="color:#94a3b8;font-style:italic;">(Empty slide or image-only slide)</p>';
+              return `<div style="border:1px solid #cbd5e1;border-radius:10px;padding:16px 20px;margin-bottom:16px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,0.04);"><div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:8px;text-transform:uppercase;">Slide ${idx + 1}</div>${body}</div>`;
+            })
+          );
+          slidesHtml = cards.join('');
+        }
+      } catch {
+        slidesHtml = '<p style="color:#64748b;">Unable to parse this presentation (it may be an Office temporary lock file like <code>~$...</code> or corrupted).</p>';
+      }
+
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:system-ui,-apple-system,sans-serif;line-height:1.5;padding:20px;color:#1e293b;background:#f8fafc;max-width:820px;margin:0 auto;}</style></head><body>${slidesHtml}</body></html>`;
+      res.json({
+        previewType: 'text',
+        mimeType: 'text/html',
+        extension: '.html',
+        textContent: html.slice(0, 200_000),
+        file: record.file,
+        account: record.account,
+      });
+      return;
+    }
 
     if ((isTextOrCode && mime !== 'image/svg+xml') || isWorkspaceSpreadsheet) {
       res.json({

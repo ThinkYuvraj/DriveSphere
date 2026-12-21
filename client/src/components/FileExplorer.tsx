@@ -425,7 +425,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
       {isLoading ? (
         <div className="divide-y divide-[#E1E3E1]">
           {[0, 1, 2, 3, 4, 5].map((row) => (
@@ -441,7 +441,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       ) : files.length === 0 ? (
         searchQuery.trim() ? (
-          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+          <div className="flex-1 flex flex-col items-center justify-center min-h-[240px] py-10 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
             <Search className="h-10 w-10 text-[#5F6368] mx-auto mb-3" />
             <p className="text-sm font-medium text-[#1F1F1F]">
               No files or folders found for &ldquo;{searchQuery.trim()}&rdquo;
@@ -460,7 +460,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             )}
           </div>
         ) : sectionMode === 'starred' ? (
-          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+          <div className="flex-1 flex flex-col items-center justify-center min-h-[240px] py-10 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
             <Star className="h-10 w-10 text-[#F4B400] mx-auto mb-3" />
             <p className="text-sm font-medium text-[#1F1F1F]">No starred files yet</p>
             <p className="mt-1 text-xs text-[#444746]">
@@ -468,7 +468,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             </p>
           </div>
         ) : sectionMode === 'shared' ? (
-          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
+          <div className="flex-1 flex flex-col items-center justify-center min-h-[240px] py-10 px-6 text-center rounded-xl bg-[#F8FAFD] border border-[#E1E3E1]">
             <Share2 className="h-10 w-10 text-[#0B57D0]/70 mx-auto mb-3" />
             <p className="text-sm font-medium text-[#1F1F1F]">No shared files found</p>
             <p className="mt-1 text-xs text-[#444746]">
@@ -476,7 +476,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             </p>
           </div>
         ) : (
-          <div className="py-16 px-6 text-center rounded-xl bg-[#F8FAFD] border border-dashed border-[#C4C7C5]">
+          <div className="flex-1 flex flex-col items-center justify-center min-h-[240px] py-10 px-6 text-center rounded-xl bg-[#F8FAFD] border border-dashed border-[#C4C7C5]">
             <UploadCloud className="h-12 w-12 text-[#0B57D0]/60 mx-auto mb-3" />
             <p className="text-sm font-medium text-[#1F1F1F]">
               Drop files here or click Upload

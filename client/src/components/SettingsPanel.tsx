@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import {
+  getSavedSoundPreset,
+  NOTIFICATION_SOUND_PRESETS,
+  playNotificationSound,
+  SOUND_PRESET_KEY,
+  type NotificationSoundPreset,
+} from './Toaster.tsx';
+import {
   Clock,
   Contrast,
   FolderCog,
@@ -13,6 +20,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sun,
+  Volume2,
   User,
 } from 'lucide-react';
 import type { UserProfile } from '../lib/api.ts';
@@ -233,6 +241,43 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#E1E3E1] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Volume2 className="h-4 w-4 text-[#444746]" />
+            <span className="text-xs text-[#444746]">Notification sound</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              defaultValue={getSavedSoundPreset()}
+              onChange={(e) => {
+                const val = e.target.value as NotificationSoundPreset;
+                try {
+                  localStorage.setItem(SOUND_PRESET_KEY, val);
+                  localStorage.setItem('drivesphere_notification_sound', val === 'off' ? 'false' : 'true');
+                } catch {
+                  // Ignore storage errors
+                }
+                if (val !== 'off') playNotificationSound('info', val);
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-[#1F1F1F] bg-[#F8FAFD] border border-[#E1E3E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B57D0]/30"
+              aria-label="Notification sound"
+            >
+              {NOTIFICATION_SOUND_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => playNotificationSound('info')}
+              className="px-3 py-1.5 text-xs font-medium text-[#0B57D0] border border-[#747775]/40 hover:bg-[#F0F4F9] rounded-lg transition-colors"
+            >
+              Test
+            </button>
           </div>
         </div>
 

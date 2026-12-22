@@ -9,7 +9,7 @@ import { categorizeMimeType, getWorkspaceExportMime } from '../server/src/servic
 import { isOriginAllowed } from '../server/src/middleware/security.ts';
 
 test('CryptoService encrypts and decrypts OAuth tokens using AES-256-GCM', () => {
-  const secret = 'ya29.a0AfH6SMC_real_sample_token_value_12345';
+  const secret = 'test-token-value-for-encryption-test';
   const encrypted = encryptToken(secret);
   assert.notEqual(encrypted, secret);
   assert.equal(encrypted.split('.').length, 3);
